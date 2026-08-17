@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Haxe Fantasy VM ◈</title>
+  <link rel="stylesheet" href="css/console.css">
+</head>
+<body>
+  <div id="console">
+    <!-- Top bar: title + controls -->
+    <header id="topbar">
+      <div class="brand">
+        <span class="logo">◈</span>
+        <span class="title">Haxe Fantasy VM</span>
+      </div>
+      <div class="controls">
+        <button id="btn-run" class="btn btn-primary">Run</button>
+        <button id="btn-stop" class="btn">Stop</button>
+        <button id="btn-pause" class="btn">Pause</button>
+        <span class="separator">|</span>
+        <button id="btn-scale-1x" class="btn btn-sm">1×</button>
+        <button id="btn-scale-2x" class="btn btn-sm active">2×</button>
+        <button id="btn-scale-3x" class="btn btn-sm">3×</button>
+        <span class="separator">|</span>
+        <span id="fps-counter" class="fps">60 FPS</span>
+      </div>
+    </header>
+
+    <!-- Main area: canvas + side panels -->
+    <main id="workspace">
+      <!-- Left panel: Library -->
+      <aside id="library" class="panel">
+        <h3>Library</h3>
+        <div id="cartridge-list" class="cartridge-list">
+          <!-- Populated by JS from API -->
+          <div class="cartridge-item active" data-slug="demo">
+            <span class="cartridge-title">Demo Cartridge</span>
+            <span class="cartridge-type">2d</span>
+          </div>
+        </div>
+        <div class="panel-footer">
+          <button id="btn-upload" class="btn btn-sm">+ Upload</button>
+        </div>
+      </aside>
+
+      <!-- Center: VM Canvas -->
+      <section id="canvas-area">
+        <div id="canvas-frame" class="device-frame">
+          <canvas id="vm-canvas" width="512" height="480"></canvas>
+        </div>
+        <div id="canvas-toolbar" class="toolbar">
+          <span class="status-text">Ready</span>
+          <span class="separator">|</span>
+          <span id="resolution">256×240</span>
+          <span class="separator">|</span>
+          <span id="palette-name">pico-8</span>
+        </div>
+      </section>
+
+      <!-- Right panel: Inspector (the devtools) -->
+      <aside id="inspector" class="panel">
+        <h3>Inspector</h3>
+        <div id="inspector-content">
+          <div class="insp-group">
+            <label>Node Kind</label>
+            <span id="insp-kind" class="insp-value">Screen</span>
+          </div>
+          <div class="insp-group">
+            <label>Dimensions</label>
+            <span id="insp-dims" class="insp-value">256×240</span>
+          </div>
+          <div class="insp-group">
+            <label>Layers</label>
+            <span id="insp-layers" class="insp-value">3</span>
+          </div>
+          <div class="insp-group">
+            <label>Layout</label>
+            <span id="insp-layout" class="insp-value">row → column</span>
+          </div>
+          <div class="insp-group">
+            <label>IR Status</label>
+            <span id="insp-ir" class="insp-value status-ok">● Valid</span>
+          </div>
+          <div class="insp-group">
+            <label>Bytecode</label>
+            <span id="insp-bc" class="insp-value">48 bytes</span>
+          </div>
+        </div>
+        <div class="panel-footer">
+          <button id="btn-inspect-ir" class="btn btn-sm">View IR</button>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom: Console output + code editor -->
+    <footer id="bottom-dock">
+      <div id="code-editor" class="dock-panel">
+        <div class="dock-header">
+          <span>Code</span>
+          <button id="btn-format" class="btn btn-sm">Format</button>
+        </div>
+        <textarea id="code-input" spellcheck="false">
+; @title Demo Cartridge
+; @author Haxe Fantasy VM
+; @resolution 256 240
+
+(screen 256 240
+  (palette pico-8)
+
+  (layer background
+    (tilemap "bg" 32 30))
+
+  (layer game
+    (sprite "player" :x 128 :y 120)
+    (layout row :gap 8 :align center
+      (sprite "enemy1" :x 50 :y 40)
+      (sprite "enemy2" :x 100 :y 40)))
+
+  (layer ui
+    (text "HELLO HAXE" :x 4 :y 4 :size label)
+    (layout row :gap 4
+      (text "SCORE:" :x 200 :y 4)
+      (text "0" :x 240 :y 4))))
+        </textarea>
+      </div>
+      <div id="console-output" class="dock-panel">
+        <div class="dock-header">
+          <span>Console</span>
+          <button id="btn-clear" class="btn btn-sm">Clear</button>
+        </div>
+        <div id="console-log" class="log-output">
+          <div class="log-line info">Haxe Fantasy VM v0.1.0</div>
+          <div class="log-line info">IR pipeline ready.</div>
+          <div class="log-line success">Cartridge compiled: 48 bytes bytecode.</div>
+          <div class="log-line">Layout engine: 3 layout nodes processed.</div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="vm.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>

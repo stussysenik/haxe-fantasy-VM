@@ -1,0 +1,5 @@
+# build.hxml — Haxe build configuration
+-js www/vm.js
+-main Main
+-cp src
+-debug
