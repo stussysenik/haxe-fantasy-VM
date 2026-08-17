@@ -8,7 +8,7 @@
 </head>
 <body>
   <div id="console">
-    <!-- Top bar: title + controls -->
+    <!-- Top bar -->
     <header id="topbar">
       <div class="brand">
         <span class="logo">◈</span>
@@ -27,79 +27,12 @@
       </div>
     </header>
 
-    <!-- Main area: canvas + side panels -->
+    <!-- Main workspace -->
     <main id="workspace">
-      <!-- Left panel: Library -->
+      <!-- Left: Code editor -->
       <aside id="library" class="panel">
-        <h3>Library</h3>
-        <div id="cartridge-list" class="cartridge-list">
-          <!-- Populated by JS from API -->
-          <div class="cartridge-item active" data-slug="demo">
-            <span class="cartridge-title">Demo Cartridge</span>
-            <span class="cartridge-type">2d</span>
-          </div>
-        </div>
-        <div class="panel-footer">
-          <button id="btn-upload" class="btn btn-sm">+ Upload</button>
-        </div>
-      </aside>
-
-      <!-- Center: VM Canvas -->
-      <section id="canvas-area">
-        <div id="canvas-frame" class="device-frame">
-          <canvas id="vm-canvas" width="512" height="480"></canvas>
-        </div>
-        <div id="canvas-toolbar" class="toolbar">
-          <span class="status-text">Ready</span>
-          <span class="separator">|</span>
-          <span id="resolution">256×240</span>
-          <span class="separator">|</span>
-          <span id="palette-name">pico-8</span>
-        </div>
-      </section>
-
-      <!-- Right panel: Inspector (the devtools) -->
-      <aside id="inspector" class="panel">
-        <h3>Inspector</h3>
-        <div id="inspector-content">
-          <div class="insp-group">
-            <label>Node Kind</label>
-            <span id="insp-kind" class="insp-value">Screen</span>
-          </div>
-          <div class="insp-group">
-            <label>Dimensions</label>
-            <span id="insp-dims" class="insp-value">256×240</span>
-          </div>
-          <div class="insp-group">
-            <label>Layers</label>
-            <span id="insp-layers" class="insp-value">3</span>
-          </div>
-          <div class="insp-group">
-            <label>Layout</label>
-            <span id="insp-layout" class="insp-value">row → column</span>
-          </div>
-          <div class="insp-group">
-            <label>IR Status</label>
-            <span id="insp-ir" class="insp-value status-ok">● Valid</span>
-          </div>
-          <div class="insp-group">
-            <label>Bytecode</label>
-            <span id="insp-bc" class="insp-value">48 bytes</span>
-          </div>
-        </div>
-        <div class="panel-footer">
-          <button id="btn-inspect-ir" class="btn btn-sm">View IR</button>
-        </div>
-      </aside>
-    </main>
-
-    <!-- Bottom: Console output + code editor -->
-    <footer id="bottom-dock">
-      <div id="code-editor" class="dock-panel">
-        <div class="dock-header">
-          <span>Code</span>
-          <button id="btn-format" class="btn btn-sm">Format</button>
-        </div>
+        <h3>Cartridge</h3>
+        <div class="panel-desc">DSL source → IR → bytecode → canvas</div>
         <textarea id="code-input" spellcheck="false">
 ; @title Demo Cartridge
 ; @author Haxe Fantasy VM
@@ -123,7 +56,63 @@
       (text "SCORE:" :x 200 :y 4)
       (text "0" :x 240 :y 4))))
         </textarea>
-      </div>
+        <div class="panel-footer">
+          <button id="btn-run-code" class="btn btn-primary">▶ Compile & Run</button>
+        </div>
+      </aside>
+
+      <!-- Center: Canvas -->
+      <section id="canvas-area">
+        <div id="canvas-frame" class="device-frame">
+          <canvas id="vm-canvas" width="512" height="480"></canvas>
+        </div>
+        <div id="canvas-toolbar" class="toolbar">
+          <span id="status-text" class="status-text">Ready</span>
+          <span class="separator">|</span>
+          <span id="resolution">256×240</span>
+          <span class="separator">|</span>
+          <span id="palette-name">pico-8</span>
+        </div>
+      </section>
+
+      <!-- Right: Inspector -->
+      <aside id="inspector" class="panel">
+        <h3>Inspector</h3>
+        <div id="inspector-content">
+          <div class="insp-group">
+            <label>Screen</label>
+            <span id="insp-screen" class="insp-value">256×240</span>
+          </div>
+          <div class="insp-group">
+            <label>Layers</label>
+            <span id="insp-layers" class="insp-value">0</span>
+          </div>
+          <div class="insp-group">
+            <label>Sprites</label>
+            <span id="insp-sprites" class="insp-value">0</span>
+          </div>
+          <div class="insp-group">
+            <label>Texts</label>
+            <span id="insp-texts" class="insp-value">0</span>
+          </div>
+          <div class="insp-group">
+            <label>Layouts</label>
+            <span id="insp-layouts" class="insp-value">0</span>
+          </div>
+          <div class="insp-group">
+            <label>IR Status</label>
+            <span id="insp-ir" class="insp-value status-ok">● Valid</span>
+          </div>
+          <div class="insp-group">
+            <label>Bytecode</label>
+            <span id="insp-bc" class="insp-value">0 bytes</span>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom: Console log -->
+    <footer id="bottom-dock">
       <div id="console-output" class="dock-panel">
         <div class="dock-header">
           <span>Console</span>
@@ -131,9 +120,7 @@
         </div>
         <div id="console-log" class="log-output">
           <div class="log-line info">Haxe Fantasy VM v0.1.0</div>
-          <div class="log-line info">IR pipeline ready.</div>
-          <div class="log-line success">Cartridge compiled: 48 bytes bytecode.</div>
-          <div class="log-line">Layout engine: 3 layout nodes processed.</div>
+          <div class="log-line info">IR pipeline ready. Write cartridge DSL, click Run.</div>
         </div>
       </div>
     </footer>

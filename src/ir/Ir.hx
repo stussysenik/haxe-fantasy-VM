@@ -73,6 +73,84 @@ typedef Cartridge = {
   effects:Array<EffectNode>,
 }
 
+class CartridgeBuilder {
+  public var meta:CartridgeMeta;
+  public var screen:ScreenNode;
+  public var layers:Array<LayerNode>;
+  public var sprites:Array<SpriteNode>;
+  public var tilemaps:Array<TilemapNode>;
+  public var texts:Array<TextNode>;
+  public var layouts:Array<LayoutNode>;
+  public var effects:Array<EffectNode>;
+
+  public function new() {
+    meta = {
+      title: "Untitled",
+      author: "Anonymous",
+      version: "1.0.0",
+      slug: "untitled",
+      resolution: { width: 256, height: 240 },
+      palette: [],
+    };
+    screen = {
+      kind: Screen,
+      width: 256,
+      height: 240,
+      palette: [],
+    };
+    layers = [];
+    sprites = [];
+    tilemaps = [];
+    texts = [];
+    layouts = [];
+    effects = [];
+  }
+
+  public function build():Cartridge {
+    return {
+      meta: meta,
+      screen: screen,
+      layers: layers,
+      sprites: sprites,
+      tilemaps: tilemaps,
+      texts: texts,
+      layouts: layouts,
+      effects: effects,
+    };
+  }
+
+  public function addSprite(s:SpriteNode) {
+    sprites.push(s);
+    return s;
+  }
+
+  public function addTilemap(t:TilemapNode) {
+    tilemaps.push(t);
+    return t;
+  }
+
+  public function addText(t:TextNode) {
+    texts.push(t);
+    return t;
+  }
+
+  public function addLayout(l:LayoutNode) {
+    layouts.push(l);
+    return l;
+  }
+
+  public function addLayer(l:LayerNode) {
+    l.zIndex = layers.length;
+    layers.push(l);
+    return l;
+  }
+
+  public function addEffect(e:EffectNode) {
+    effects.push(e);
+    return e;
+  }
+}
+
 // ═══════════════════════════════════════════════════════════════
 // Screen Node
 // ═══════════════════════════════════════════════════════════════
@@ -144,6 +222,13 @@ typedef TextNode = {
 // Layout Node — The gen UI practice surface
 // ═══════════════════════════════════════════════════════════════
 
+enum LayoutChild {
+  LLayout(node:LayoutNode);
+  LSprite(node:SpriteNode);
+  LText(node:TextNode);
+  LTilemap(node:TilemapNode);
+}
+
 typedef LayoutNode = {
   kind:NodeKind,    // Must be Layout
   dir:LayoutDir,
@@ -153,7 +238,7 @@ typedef LayoutNode = {
   gap:Int,
   align:Align,
   justify:Align,
-  children:Array<LayoutNode>,
+  children:Array<LayoutChild>,
 }
 
 // ═══════════════════════════════════════════════════════════════

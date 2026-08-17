@@ -1,20 +1,15 @@
 /**
- * ui.js — Console UI wiring (vanilla JS, no framework).
+ * ui.js — Console UI wiring (vanilla JS, no framework, no backend).
  *
- * This file handles the DOM interactions that Haxe doesn't own:
- * button clicks, keyboard input, API calls, cartridge loading.
- * Haxe owns the VM + compiler + layout. This owns the chrome.
+ * Wires DOM → Haxe VM. The Haxe layer owns compiler + VM + layout.
+ * This file owns: button clicks, keyboard input, canvas scaling, logging.
  */
 
 (function() {
   'use strict';
 
-  // ═══════════════════════════════════════════
-  // State
-  // ═══════════════════════════════════════════
   let running = false;
   let paused = false;
-  let currentCartridge = 'demo';
   let scale = 2;
 
   // ═══════════════════════════════════════════
@@ -24,7 +19,18 @@
   const codeInput = document.getElementById('code-input');
   const consoleLog = document.getElementById('console-log');
   const fpsCounter = document.getElementById('fps-counter');
-  const statusText = document.querySelector('.status-text');
+  const statusText = document.getElementById('status-text');
+
+  // Inspector fields
+  const inspScreen = document.getElementById('insp-screen');
+  const inspLayers = document.getElementById('insp-layers');
+  const inspSprites = document.getElementById('insp-sprites');
+  const inspTexts = document.getElementById('insp-texts');
+  const inspLayouts = document.getElementById('insp-layouts');
+  const inspIr = document.getElementById('insp-ir');
+  const inspBc = document.getElementById('insp-bc');
+  const resolution = document.getElementById('resolution');
+  const paletteName = document.getElementById('palette-name');
 
   // ═══════════════════════════════════════════
   // Console Logging
@@ -38,18 +44,34 @@
   }
 
   // ═══════════════════════════════════════════
+  // Inspector Update (called from Haxe after compile)
+  // ═══════════════════════════════════════════
+  window.updateInspector = function(stats) {
+    inspScreen.textContent = `${stats.width}×${stats.height}`;
+    inspLayers.textContent = stats.layers;
+    inspSprites.textContent = stats.sprites;
+    inspTexts.textContent = stats.texts;
+    inspLayouts.textContent = stats.layouts;
+    inspBc.textContent = `${stats.bytecode} bytes`;
+    inspIr.textContent = '● Valid';
+    inspIr.className = 'insp-value status-ok';
+    resolution.textContent = `${stats.width}×${stats.height}`;
+    paletteName.textContent = stats.palette;
+  };
+
+  // ═══════════════════════════════════════════
   // Button Handlers
   // ═══════════════════════════════════════════
   document.getElementById('btn-run').addEventListener('click', () => {
     running = true;
     statusText.textContent = 'Running';
-    log('Cartridge started.', 'success');
+    log('VM running.', 'success');
   });
 
   document.getElementById('btn-stop').addEventListener('click', () => {
     running = false;
     statusText.textContent = 'Stopped';
-    log('Cartridge stopped.');
+    log('VM stopped.');
   });
 
   document.getElementById('btn-pause').addEventListener('click', () => {
@@ -62,16 +84,21 @@
     consoleLog.innerHTML = '';
   });
 
-  document.getElementById('btn-format').addEventListener('click', () => {
-    log('Format: not yet implemented');
-  });
-
-  document.getElementById('btn-inspect-ir').addEventListener('click', () => {
-    log('IR: { kind: Screen, children: 3 layers, layouts: 2 }');
-  });
-
-  document.getElementById('btn-upload').addEventListener('click', () => {
-    log('Upload: not yet implemented');
+  // Compile & Run: send source to Haxe, which compiles + runs
+  document.getElementById('btn-run-code').addEventListener('click', () => {
+    const source = codeInput.value;
+    if (window.haxeCompile) {
+      try {
+        log('Compiling...');
+        window.haxeCompile(source);
+        running = true;
+        statusText.textContent = 'Running';
+      } catch (e) {
+        log(`Compile error: ${e.message}`, 'error');
+      }
+    } else {
+      log('Haxe VM not loaded yet.', 'error');
+    }
   });
 
   // Scale buttons
@@ -86,50 +113,6 @@
     document.querySelectorAll('#topbar .btn-sm').forEach(b => b.classList.remove('active'));
     document.getElementById(`btn-scale-${s}x`).classList.add('active');
     log(`Scale: ${s}×`);
-  }
-
-  // ═══════════════════════════════════════════
-  // Cartridge Loading (from API)
-  // ═══════════════════════════════════════════
-  async function loadCartridge(slug) {
-    try {
-      const res = await fetch(`/api/cartridge/${slug}`);
-      if (!res.ok) throw new Error('Not found');
-      const data = await res.json();
-      if (data.code) {
-        codeInput.value = data.code;
-      }
-      currentCartridge = slug;
-      log(`Loaded: ${data.title}`, 'success');
-      statusText.textContent = `Loaded: ${data.title}`;
-    } catch (e) {
-      log(`Failed to load: ${slug}`, 'error');
-    }
-  }
-
-  // ═══════════════════════════════════════════
-  // Cartridge List (from API)
-  // ═══════════════════════════════════════════
-  async function loadLibrary() {
-    try {
-      const res = await fetch('/api/cartridges');
-      const data = await res.json();
-      const list = document.getElementById('cartridge-list');
-      list.innerHTML = '';
-      for (const cart of data.cartridges) {
-        const item = document.createElement('div');
-        item.className = 'cartridge-item';
-        item.dataset.slug = cart.slug;
-        item.innerHTML = `
-          <span class="cartridge-title">${cart.title}</span>
-          <span class="cartridge-type">${cart.type}</span>
-        `;
-        item.addEventListener('click', () => loadCartridge(cart.slug));
-        list.appendChild(item);
-      }
-    } catch (e) {
-      log('Library offline — using built-in cartridges.', 'info');
-    }
   }
 
   // ═══════════════════════════════════════════
@@ -177,8 +160,7 @@
   // ═══════════════════════════════════════════
   // Boot
   // ═══════════════════════════════════════════
-  log('Console ready. Press Run to start.');
-  loadLibrary();
+  log('Console ready. Write cartridge DSL, click Compile & Run.');
   updateFps();
 
 })();

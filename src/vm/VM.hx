@@ -22,7 +22,7 @@ class VM {
 
   public function new(host:HostAPI) {
     this.stack = [];
-    this.globals = [];
+    this.globals = new Map();
     this.host = host;
     this.ip = 0;
   }
@@ -81,7 +81,11 @@ class VM {
       case SetLocal(slot):
         stack[slot] = pop();
       case GetGlobal(name):
-        push(globals[name]);
+        if (globals.exists(name)) {
+          push(globals[name]);
+        } else {
+          push(VNull);
+        }
       case SetGlobal(name):
         globals[name] = pop();
 

@@ -1,23 +1,30 @@
 /**
  * Main.hx — Entry point. Wires VM + compiler + layout + host + UI.
  *
- * The bootstrap: create the host, load a cartridge, compile it,
- * run it in the VM, render the result.
+ * The bootstrap: create the host, wire up the UI, expose compile/run to JS.
+ * No backend. No server. Just Haxe → IR → Bytecode → Canvas.
  */
 package;
 
 import vm.VM;
 import vm.Framebuffer;
+import vm.HostAPI;
 import compiler.Tokenizer;
 import compiler.Parser;
 import compiler.Emitter;
 import host.Canvas2DHost;
 import ir.Ir;
 import ir.Token.Palettes;
+import ir.Value;
 
 class Main {
+  static var vm:VM;
+  static var host:Canvas2DHost;
+  static var width = 256;
+  static var height = 240;
+  static var scale = 2;
+
   static function main() {
-    // Wait for DOM
     js.Browser.window.onload = function() {
       boot();
     };
@@ -30,51 +37,71 @@ class Main {
       return;
     }
 
-    // Resolution: 256×240 (NES-like), scaled 2×
-    var width = 256;
-    var height = 240;
-    var scale = 2;
     var palette = Palettes.PICO_8;
 
     // Create the host (render target)
-    var host = new Canvas2DHost(canvas, width, height, palette, scale);
+    host = new Canvas2DHost(canvas, width, height, palette, scale);
 
     // Create the VM
-    var vm = new VM(host);
+    vm = new VM(host);
 
-    // Load and run a demo cartridge
-    var source = DemoCartridge.source();
-    runCartridge(vm, host, source);
+    // Expose to JS for UI wiring
+    untyped window.vmHost = host;
+    untyped window.haxeCompile = compileSource;
 
-    // Start the game loop
-    var frame = 0;
-    js.Browser.window.setInterval(function() {
-      host.updateInput();
-      vm.execute();
-      host.present();
-      frame++;
-    }, 1000 / 60);
+    // Auto-run the default cartridge
+    compileSource(DemoCartridge.source());
   }
 
-  static function runCartridge(vm:VM, host:Canvas2DHost, source:String) {
-    // Compile: Source → Tokens → IR → Bytecode
-    var tokenizer = new Tokenizer(source);
-    var tokens = tokenizer.tokenize();
+  /**
+   * Compile a cartridge source string through the full pipeline.
+   * Exposed to JS as window.haxeCompile(source).
+   */
+  static function compileSource(source:String):Void {
+    try {
+      // Phase 1: Tokenize
+      var tokenizer = new Tokenizer(source);
+      var tokens = tokenizer.tokenize();
 
-    var parser = new Parser(tokens);
-    var cartridge = parser.parse();
+      // Phase 2: Parse → IR (Cartridge from Ir.hx)
+      var parser = new Parser(tokens);
+      var cartridge = parser.parse();
 
-    var emitter = new Emitter();
-    var chunk = emitter.emitCartridge(cartridge);
+      // Phase 3: Emit → Bytecode
+      var emitter = new Emitter();
+      var chunk = emitter.emitCartridge(cartridge);
 
-    // Load and run
-    vm.load(chunk);
+      // Phase 4: Load + Run
+      vm.load(chunk);
 
-    // Set up host API globals
-    vm.setGlobal("btn", VHostFn("btn", 1));
-    vm.setGlobal("btnp", VHostFn("btnp", 1));
-    vm.setGlobal("time", VHostFn("time", 0));
-    vm.setGlobal("stat", VHostFn("stat", 1));
+      // Set up host API globals
+      vm.setGlobal("btn", VHostFn("btn", 1));
+      vm.setGlobal("btnp", VHostFn("btnp", 1));
+      vm.setGlobal("time", VHostFn("time", 0));
+      vm.setGlobal("stat", VHostFn("stat", 1));
+
+      // Execute once to draw initial frame
+      vm.execute();
+      host.present();
+
+      // Update inspector
+      var stats = {
+        width: cartridge.screen.width,
+        height: cartridge.screen.height,
+        layers: cartridge.layers.length,
+        sprites: cartridge.sprites.length,
+        texts: cartridge.texts.length,
+        layouts: cartridge.layouts.length,
+        bytecode: chunk.length,
+        palette: "pico-8",
+      };
+      untyped window.updateInspector(stats);
+
+      trace('Compiled: ${stats.bytecode} bytes, ${stats.sprites} sprites, ${stats.texts} texts, ${stats.layouts} layouts');
+    } catch (e:Dynamic) {
+      trace('Compile error: $e');
+      untyped console.error(e);
+    }
   }
 }
 

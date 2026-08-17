@@ -5,8 +5,7 @@
  * Pure function. Integer-only. Deterministic.
  * Flex-inspired: Row, Column, Stack, Grid.
  *
- * This is where the "visual frontend understanding" gets built.
- * Same algorithm a browser uses, but integer-only and fully typed.
+ * Handles LayoutChild enum: layouts can contain sprites, texts, tilemaps.
  */
 package layout;
 
@@ -16,11 +15,18 @@ import ir.Ir;
 typedef LayoutBox = {
   x:Int, y:Int,
   width:Int, height:Int,
-  node:LayoutNode,
+  child:LayoutChild,
   children:Array<LayoutBox>,
 }
 
 typedef LayoutNode = ir.Ir.LayoutNode;
+typedef LayoutChild = ir.Ir.LayoutChild;
+typedef LayoutDir = ir.Ir.LayoutDir;
+typedef Align = ir.Ir.Align;
+typedef Size = ir.Ir.Size;
+typedef SpriteNode = ir.Ir.SpriteNode;
+typedef TextNode = ir.Ir.TextNode;
+typedef TilemapNode = ir.Ir.TilemapNode;
 
 // Constraints from parent
 typedef Constraints = {
@@ -40,6 +46,36 @@ class LayoutEngine {
   }
 
   // ═══════════════════════════════════════════
+  // Intrinsic size for non-layout children
+  // ═══════════════════════════════════════════
+
+  function intrinsicSize(child:LayoutChild):{ w:Int, h:Int } {
+    return switch child {
+      case LLayout(node):
+        // For nested layouts, use fixed size or default
+        var w = switch node.width {
+          case Fixed(px): px;
+          case _: 64;
+        };
+        var h = switch node.height {
+          case Fixed(px): px;
+          case _: 32;
+        };
+        { w: w, h: h };
+
+      case LSprite(sprite):
+        { w: sprite.width, h: sprite.height };
+
+      case LText(text):
+        // Estimate: ~6px per character, 8px line height
+        { w: text.content.length * 6, h: 8 };
+
+      case LTilemap(tilemap):
+        { w: tilemap.cols * tilemap.tileSize, h: tilemap.rows * tilemap.tileSize };
+    }
+  }
+
+  // ═══════════════════════════════════════════
   // Row Layout (horizontal flow)
   // ═══════════════════════════════════════════
 
@@ -47,40 +83,56 @@ class LayoutEngine {
     var availableWidth = c.maxWidth - (node.padding * 2);
     var availableHeight = c.maxHeight - (node.padding * 2);
 
-    // Measure children
     var childBoxes:Array<LayoutBox> = [];
     var totalFr:Int = 0;
     var fixedWidth:Int = 0;
     var childCount = node.children.length;
 
+    // First pass: measure children
     for (child in node.children) {
-      switch child.width {
-        case Fixed(px): fixedWidth += px;
-        case Fr(f): totalFr += f;
-        case Fill | Fit: totalFr += 1; // Treat as 1fr
+      switch child {
+        case LLayout(n):
+          switch n.width {
+            case Fixed(px): fixedWidth += px;
+            case Fr(f): totalFr += f;
+            case Fill | Fit: totalFr += 1;
+          }
+        case LSprite(s):
+          fixedWidth += s.width;
+        case LText(t):
+          fixedWidth += t.content.length * 6;
+        case LTilemap(t):
+          fixedWidth += t.cols * t.tileSize;
       }
     }
 
-    // Distribute remaining space to fractional children
-    var remainingWidth = availableWidth - fixedWidth - (node.gap * (childCount - 1));
+    // Distribute remaining space
+    var remainingWidth = availableWidth - fixedWidth - (node.gap * (childCount > 0 ? childCount - 1 : 0));
     var frValue = totalFr > 0 ? Math.floor(remainingWidth / totalFr) : 0;
 
     var x = node.padding;
     var maxY = 0;
 
     for (child in node.children) {
-      var childWidth = switch child.width {
-        case Fixed(px): px;
-        case Fr(f): frValue * f;
-        case Fill | Fit: frValue;
-      }
+      var childWidth = switch child {
+        case LLayout(n):
+          switch n.width {
+            case Fixed(px): px;
+            case Fr(f): frValue * f;
+            case Fill | Fit: frValue;
+          }
+        case LSprite(s): s.width;
+        case LText(t): t.content.length * 6;
+        case LTilemap(t): t.cols * t.tileSize;
+      };
 
+      var intrinsic = intrinsicSize(child);
       var childConstraints:Constraints = {
         minWidth: 0, maxWidth: childWidth,
         minHeight: 0, maxHeight: availableHeight,
       };
 
-      var childBox = layout(child, childConstraints);
+      var childBox = layoutChild(child, childConstraints);
       childBox.x = x;
       childBox.y = node.padding + verticalAlign(node.align, childBox.height, availableHeight);
 
@@ -89,13 +141,19 @@ class LayoutEngine {
       maxY = Math.max(maxY, childBox.height);
     }
 
-    var totalWidth = node.width.match(Fixed(px)) ? px : c.maxWidth;
-    var totalHeight = node.height.match(Fixed(px)) ? px : (maxY + node.padding * 2);
+    var totalWidth = switch node.width {
+      case Fixed(px): px;
+      case _: c.maxWidth;
+    };
+    var totalHeight = switch node.height {
+      case Fixed(px): px;
+      case _: (maxY + node.padding * 2);
+    };
 
     return {
       x: 0, y: 0,
       width: totalWidth, height: totalHeight,
-      node: node,
+      child: LLayout(node),
       children: childBoxes,
     };
   }
@@ -113,9 +171,14 @@ class LayoutEngine {
     var maxX = 0;
 
     for (child in node.children) {
-      var childHeight = switch child.height {
-        case Fixed(px): px;
-        case _: Math.floor(availableHeight / node.children.length);
+      var intrinsic = intrinsicSize(child);
+      var childHeight = switch child {
+        case LLayout(n):
+          switch n.height {
+            case Fixed(px): px;
+            case _: Math.floor(availableHeight / node.children.length);
+          }
+        case _: intrinsic.h;
       };
 
       var childConstraints:Constraints = {
@@ -123,7 +186,7 @@ class LayoutEngine {
         minHeight: 0, maxHeight: childHeight,
       };
 
-      var childBox = layout(child, childConstraints);
+      var childBox = layoutChild(child, childConstraints);
       childBox.x = node.padding + horizontalAlign(node.align, childBox.width, availableWidth);
       childBox.y = y;
 
@@ -132,13 +195,19 @@ class LayoutEngine {
       maxX = Math.max(maxX, childBox.width);
     }
 
-    var totalWidth = node.width.match(Fixed(px)) ? px : (maxX + node.padding * 2);
-    var totalHeight = node.height.match(Fixed(px)) ? px : (y - node.gap + node.padding);
+    var totalWidth = switch node.width {
+      case Fixed(px): px;
+      case _: (maxX + node.padding * 2);
+    };
+    var totalHeight = switch node.height {
+      case Fixed(px): px;
+      case _: (y - node.gap + node.padding);
+    };
 
     return {
       x: 0, y: 0,
       width: totalWidth, height: totalHeight,
-      node: node,
+      child: LLayout(node),
       children: childBoxes,
     };
   }
@@ -156,12 +225,13 @@ class LayoutEngine {
     var maxH = 0;
 
     for (child in node.children) {
+      var intrinsic = intrinsicSize(child);
       var childConstraints:Constraints = {
         minWidth: 0, maxWidth: availableWidth,
         minHeight: 0, maxHeight: availableHeight,
       };
 
-      var childBox = layout(child, childConstraints);
+      var childBox = layoutChild(child, childConstraints);
       childBox.x = node.padding + horizontalAlign(node.align, childBox.width, availableWidth);
       childBox.y = node.padding + verticalAlign(node.align, childBox.height, availableHeight);
 
@@ -170,13 +240,19 @@ class LayoutEngine {
       maxH = Math.max(maxH, childBox.height);
     }
 
-    var totalWidth = node.width.match(Fixed(px)) ? px : (maxW + node.padding * 2);
-    var totalHeight = node.height.match(Fixed(px)) ? px : (maxH + node.padding * 2);
+    var totalWidth = switch node.width {
+      case Fixed(px): px;
+      case _: (maxW + node.padding * 2);
+    };
+    var totalHeight = switch node.height {
+      case Fixed(px): px;
+      case _: (maxH + node.padding * 2);
+    };
 
     return {
       x: 0, y: 0,
       width: totalWidth, height: totalHeight,
-      node: node,
+      child: LLayout(node),
       children: childBoxes,
     };
   }
@@ -190,6 +266,7 @@ class LayoutEngine {
     var availableHeight = c.maxHeight - (node.padding * 2);
 
     var cols = Math.ceil(Math.sqrt(node.children.length));
+    if (cols < 1) cols = 1;
     var rows = Math.ceil(node.children.length / cols);
     var cellW = Math.floor(availableWidth / cols);
     var cellH = Math.floor(availableHeight / rows);
@@ -206,22 +283,61 @@ class LayoutEngine {
         minHeight: 0, maxHeight: cellH,
       };
 
-      var childBox = layout(child, childConstraints);
+      var childBox = layoutChild(child, childConstraints);
       childBox.x = node.padding + col * cellW + horizontalAlign(node.align, childBox.width, cellW);
       childBox.y = node.padding + row * cellH + verticalAlign(node.align, childBox.height, cellH);
 
       childBoxes.push(childBox);
     }
 
-    var totalWidth = node.width.match(Fixed(px)) ? px : c.maxWidth;
-    var totalHeight = node.height.match(Fixed(px)) ? px : c.maxHeight;
+    var totalWidth = switch node.width {
+      case Fixed(px): px;
+      case _: c.maxWidth;
+    };
+    var totalHeight = switch node.height {
+      case Fixed(px): px;
+      case _: c.maxHeight;
+    };
 
     return {
       x: 0, y: 0,
       width: totalWidth, height: totalHeight,
-      node: node,
+      child: LLayout(node),
       children: childBoxes,
     };
+  }
+
+  // ═══════════════════════════════════════════
+  // Layout a single child (any type)
+  // ═══════════════════════════════════════════
+
+  function layoutChild(child:LayoutChild, c:Constraints):LayoutBox {
+    return switch child {
+      case LLayout(node):
+        layout(node, c);
+      case LSprite(sprite):
+        {
+          x: 0, y: 0,
+          width: sprite.width, height: sprite.height,
+          child: child,
+          children: [],
+        };
+      case LText(text):
+        {
+          x: 0, y: 0,
+          width: text.content.length * 6, height: 8,
+          child: child,
+          children: [],
+        };
+      case LTilemap(tilemap):
+        {
+          x: 0, y: 0,
+          width: tilemap.cols * tilemap.tileSize,
+          height: tilemap.rows * tilemap.tileSize,
+          child: child,
+          children: [],
+        };
+    }
   }
 
   // ═══════════════════════════════════════════
@@ -233,8 +349,8 @@ class LayoutEngine {
       case Start: 0;
       case Center: Math.floor((available - childWidth) / 2);
       case End: available - childWidth;
-      case Stretch: 0; // Stretch is handled by constraints
-      case SpaceBetween: 0; // Handled by gap distribution
+      case Stretch: 0;
+      case SpaceBetween: 0;
     }
   }
 
@@ -256,8 +372,8 @@ class LayoutEngine {
     return switch size {
       case Fixed(px): px;
       case Fill: available;
-      case Fit: 0; // Fit is resolved during measure pass
-      case Fr(f): Math.floor(available * f / 100); // f is a percentage
+      case Fit: 0;
+      case Fr(f): Math.floor(available * f / 100);
     }
   }
 }

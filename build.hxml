@@ -1,4 +1,6 @@
-# build.hxml — Haxe build configuration
+# Haxe Fantasy VM — Build Config
+# Compiles the fantasy VM to JavaScript for the browser canvas.
+
 -js www/vm.js
 -main Main
 -cp src
