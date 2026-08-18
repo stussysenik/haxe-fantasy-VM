@@ -1,0 +1,13 @@
+# Haxe Fantasy VM 64-bit — Build Config
+# Compiles the 64-bit fantasy VM to JavaScript for the browser canvas.
+
+-js www/vm64.js
+-main Main64
+-cp src
+-debug
+
+# Use DCE to remove unused code but keep the ecosystem
+-dce full
+
+# Libraries (none needed for core)
+# -lib hxnodejs  # Uncomment for Node.js target

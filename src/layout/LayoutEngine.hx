@@ -35,6 +35,8 @@ typedef Constraints = {
 }
 
 class LayoutEngine {
+  public function new() {}
+
   // The core: IR LayoutNode → measured LayoutBox
   public function layout(node:LayoutNode, constraints:Constraints):LayoutBox {
     return switch node.dir {
@@ -108,7 +110,7 @@ class LayoutEngine {
 
     // Distribute remaining space
     var remainingWidth = availableWidth - fixedWidth - (node.gap * (childCount > 0 ? childCount - 1 : 0));
-    var frValue = totalFr > 0 ? Math.floor(remainingWidth / totalFr) : 0;
+    var frValue = totalFr > 0 ? Std.int(Math.floor(remainingWidth / totalFr)) : 0;
 
     var x = node.padding;
     var maxY = 0;
@@ -138,7 +140,7 @@ class LayoutEngine {
 
       childBoxes.push(childBox);
       x += childWidth + node.gap;
-      maxY = Math.max(maxY, childBox.height);
+      maxY = Std.int(Math.max(maxY, childBox.height));
     }
 
     var totalWidth = switch node.width {
@@ -176,7 +178,7 @@ class LayoutEngine {
         case LLayout(n):
           switch n.height {
             case Fixed(px): px;
-            case _: Math.floor(availableHeight / node.children.length);
+            case _: Std.int(Math.floor(availableHeight / node.children.length));
           }
         case _: intrinsic.h;
       };
@@ -192,7 +194,7 @@ class LayoutEngine {
 
       childBoxes.push(childBox);
       y += childHeight + node.gap;
-      maxX = Math.max(maxX, childBox.width);
+      maxX = Std.int(Math.max(maxX, childBox.width));
     }
 
     var totalWidth = switch node.width {
@@ -236,8 +238,8 @@ class LayoutEngine {
       childBox.y = node.padding + verticalAlign(node.align, childBox.height, availableHeight);
 
       childBoxes.push(childBox);
-      maxW = Math.max(maxW, childBox.width);
-      maxH = Math.max(maxH, childBox.height);
+      maxW = Std.int(Math.max(maxW, childBox.width));
+      maxH = Std.int(Math.max(maxH, childBox.height));
     }
 
     var totalWidth = switch node.width {
@@ -265,17 +267,17 @@ class LayoutEngine {
     var availableWidth = c.maxWidth - (node.padding * 2);
     var availableHeight = c.maxHeight - (node.padding * 2);
 
-    var cols = Math.ceil(Math.sqrt(node.children.length));
+    var cols = Std.int(Math.ceil(Math.sqrt(node.children.length)));
     if (cols < 1) cols = 1;
-    var rows = Math.ceil(node.children.length / cols);
-    var cellW = Math.floor(availableWidth / cols);
-    var cellH = Math.floor(availableHeight / rows);
+    var rows = Std.int(Math.ceil(node.children.length / cols));
+    var cellW = Std.int(Math.floor(availableWidth / cols));
+    var cellH = Std.int(Math.floor(availableHeight / rows));
 
     var childBoxes:Array<LayoutBox> = [];
 
     for (i in 0...node.children.length) {
       var col = i % cols;
-      var row = Math.floor(i / cols);
+      var row = Std.int(Math.floor(i / cols));
       var child = node.children[i];
 
       var childConstraints:Constraints = {
@@ -347,7 +349,7 @@ class LayoutEngine {
   function horizontalAlign(align:Align, childWidth:Int, available:Int):Int {
     return switch align {
       case Start: 0;
-      case Center: Math.floor((available - childWidth) / 2);
+      case Center: Std.int(Math.floor((available - childWidth) / 2));
       case End: available - childWidth;
       case Stretch: 0;
       case SpaceBetween: 0;
@@ -357,7 +359,7 @@ class LayoutEngine {
   function verticalAlign(align:Align, childHeight:Int, available:Int):Int {
     return switch align {
       case Start: 0;
-      case Center: Math.floor((available - childHeight) / 2);
+      case Center: Std.int(Math.floor((available - childHeight) / 2));
       case End: available - childHeight;
       case Stretch: 0;
       case SpaceBetween: 0;
@@ -373,7 +375,7 @@ class LayoutEngine {
       case Fixed(px): px;
       case Fill: available;
       case Fit: 0;
-      case Fr(f): Math.floor(available * f / 100);
+      case Fr(f): Std.int(Math.floor(available * f / 100));
     }
   }
 }

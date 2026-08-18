@@ -1,0 +1,6 @@
+# test.hxml — Build and run all tests
+-cp src
+-cp tests
+-js www/test.js
+-main TestRunner
+-debug

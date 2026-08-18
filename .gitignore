@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+
+# Haxe build output
+www/vm.js
+www/vm.js.map
+www/vm64.js
+www/vm64.js.map
+www/test.js
+www/test.js.map
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# PHP
+sqlite/*.sqlite
+sqlite/*.db
+
+# Data
+data/cartridges/*
+!data/cartridges/.gitkeep
+
+# Temp
+*.tmp
+*.log

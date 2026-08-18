@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Haxe Fantasy VM 64 — Ecosystem</title>
+  <link rel="stylesheet" href="css/console.css">
+  <style>
+    /* Ecosystem-specific styles */
+    .ecosystem-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+      padding: 16px;
+    }
+    .cartridge-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color var(--motion-fast);
+    }
+    .cartridge-card:hover {
+      border-color: var(--accent);
+    }
+    .cartridge-thumb {
+      width: 100%;
+      aspect-ratio: 256/240;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      color: var(--text-dim);
+    }
+    .cartridge-info {
+      padding: 12px;
+    }
+    .cartridge-title {
+      font-size: var(--label);
+      font-weight: 600;
+      color: var(--text);
+      margin-bottom: 4px;
+    }
+    .cartridge-creator {
+      font-size: var(--caption);
+      color: var(--text-dim);
+      margin-bottom: 8px;
+    }
+    .cartridge-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .cartridge-price {
+      font-size: var(--body);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .cartridge-stats {
+      font-size: var(--caption);
+      color: var(--text-dim);
+    }
+    .cartridge-price-free {
+      color: var(--text-dim);
+    }
+
+    /* Membership badge */
+    .tier-badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      font-size: var(--caption);
+      font-weight: 600;
+      text-transform: uppercase;
+    }
+    .tier-free { background: var(--surface2); color: var(--text-dim); }
+    .tier-pro { background: var(--accent); color: white; }
+    .tier-studio { background: #7c3aed; color: white; }
+    .tier-enterprise { background: #f59e0b; color: white; }
+
+    /* Creator card */
+    .creator-card {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      margin-bottom: 8px;
+    }
+    .creator-avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: var(--surface2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+    }
+    .creator-info { flex: 1; }
+    .creator-name { font-weight: 600; color: var(--text); }
+    .creator-stats { font-size: var(--caption); color: var(--text-dim); }
+
+    /* Store nav */
+    .store-nav {
+      display: flex;
+      gap: 8px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .store-nav a {
+      color: var(--text-dim);
+      text-decoration: none;
+      padding: 6px 12px;
+      border-radius: var(--radius-control);
+      font-size: var(--label);
+    }
+    .store-nav a:hover { color: var(--text); }
+    .store-nav a.active { color: var(--accent); background: var(--surface); }
+
+    /* Category pills */
+    .category-pills {
+      display: flex;
+      gap: 6px;
+      padding: 12px 16px;
+      overflow-x: auto;
+    }
+    .pill {
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: var(--caption);
+      color: var(--text-dim);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pill:hover { border-color: var(--accent); color: var(--text); }
+    .pill.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+    /* Search bar */
+    .search-bar {
+      padding: 12px 16px;
+    }
+    .search-bar input {
+      width: 100%;
+      padding: 8px 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-control);
+      color: var(--text);
+      font-size: var(--body);
+    }
+    .search-bar input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    /* Revenue dashboard */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 12px;
+      padding: 16px;
+    }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-card);
+      padding: 16px;
+    }
+    .stat-label {
+      font-size: var(--caption);
+      color: var(--text-dim);
+      margin-bottom: 4px;
+    }
+    .stat-value {
+      font-size: var(--title);
+      font-weight: 700;
+      color: var(--text);
+    }
+    .stat-sub {
+      font-size: var(--caption);
+      color: var(--text-faint);
+    }
+  </style>
+</head>
+<body>
+  <div id="console">
+    <!-- Top bar -->
+    <header id="topbar">
+      <div class="brand">
+        <span class="logo">◈</span>
+        <span class="title">Haxe Fantasy VM <span class="tier-badge tier-pro">64-bit</span></span>
+      </div>
+      <div class="controls">
+        <a href="index.html" class="btn">◄ VM</a>
+        <span class="separator">|</span>
+        <span id="user-tier" class="tier-badge tier-free">Free</span>
+        <span id="user-balance" class="stat-sub">—</span>
+      </div>
+    </header>
+
+    <!-- Store Navigation -->
+    <nav class="store-nav">
+      <a href="#store" class="active" data-view="store">Store</a>
+      <a href="#membership" data-view="membership">Membership</a>
+      <a href="#creators" data-view="creators">Creators</a>
+      <a href="#dashboard" data-view="dashboard">Dashboard</a>
+      <a href="#revenue" data-view="revenue">Revenue</a>
+    </nav>
+
+    <!-- Main workspace -->
+    <main id="workspace">
+      <!-- ═══ Store View ═══ -->
+      <section id="view-store" class="view-section">
+        <div class="search-bar">
+          <input type="text" id="store-search" placeholder="Search cartridges...">
+        </div>
+        <div class="category-pills" id="category-pills">
+          <span class="pill active" data-cat="all">All</span>
+          <span class="pill" data-cat="arcade">Arcade</span>
+          <span class="pill" data-cat="puzzle">Puzzle</span>
+          <span class="pill" data-cat="platformer">Platformer</span>
+          <span class="pill" data-cat="rpg">RPG</span>
+          <span class="pill" data-cat="shooter">Shooter</span>
+          <span class="pill" data-cat="simulation">Simulation</span>
+          <span class="pill" data-cat="strategy">Strategy</span>
+          <span class="pill" data-cat="educational">Educational</span>
+          <span class="pill" data-cat="art">Art</span>
+          <span class="pill" data-cat="music">Music</span>
+          <span class="pill" data-cat="tool">Tool</span>
+          <span class="pill" data-cat="demo">Demo</span>
+        </div>
+        <div class="ecosystem-grid" id="cartridge-grid">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+      <!-- ═══ Membership View ═══ -->
+      <section id="view-membership" class="view-section" style="display:none">
+        <div style="padding: 24px;">
+          <h2 style="color: var(--text); margin-bottom: 8px;">Choose Your Membership</h2>
+          <p style="color: var(--text-dim); margin-bottom: 24px;">
+            Unlock publishing, monetization, and community features.
+            Upgrade or downgrade anytime.
+          </p>
+          <div class="ecosystem-grid" id="membership-grid">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ Creators View ═══ -->
+      <section id="view-creators" class="view-section" style="display:none">
+        <div style="padding: 24px;">
+          <h2 style="color: var(--text); margin-bottom: 16px;">Top Creators</h2>
+          <div id="creators-list">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ Dashboard View ═══ -->
+      <section id="view-dashboard" class="view-section" style="display:none">
+        <div style="padding: 24px;">
+          <h2 style="color: var(--text); margin-bottom: 16px;">Creator Dashboard</h2>
+          <div class="stats-grid" id="dashboard-stats">
+            <!-- Populated by JS -->
+          </div>
+          <h3 style="color: var(--text); margin: 24px 0 12px;">Your Cartridges</h3>
+          <div id="dashboard-cartridges">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ═══ Revenue View ═══ -->
+      <section id="view-revenue" class="view-section" style="display:none">
+        <div style="padding: 24px;">
+          <h2 style="color: var(--text); margin-bottom: 16px;">Revenue Dashboard</h2>
+          <div class="stats-grid" id="revenue-stats">
+            <!-- Populated by JS -->
+          </div>
+          <h3 style="color: var(--text); margin: 24px 0 12px;">Recent Transactions</h3>
+          <div id="revenue-transactions">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom console -->
+    <footer id="bottom-dock">
+      <div id="console-output" class="dock-panel">
+        <div class="dock-header">
+          <span>Ecosystem Console</span>
+          <button id="btn-clear" class="btn btn-sm">Clear</button>
+        </div>
+        <div id="console-log" class="log-output">
+          <div class="log-line info">Haxe Fantasy VM 64-bit Ecosystem ready.</div>
+          <div class="log-line info">Storefront loaded. Browse cartridges above.</div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="vm64.js"></script>
+  <script src="js/ecosystem-ui.js"></script>
+</body>
+</html>

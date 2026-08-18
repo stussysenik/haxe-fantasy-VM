@@ -1,0 +1,2 @@
+# No-op: commit-msg hook handles validation.
+# Add linters here when the project has them (e.g., haxe checkstyle).

@@ -1,17 +1,18 @@
 /**
- * Main.hx — Entry point. Wires VM + compiler + layout + host + UI.
+ * Main.hx — Entry point. Wires the full compiler pipeline.
  *
- * The bootstrap: create the host, wire up the UI, expose compile/run to JS.
- * No backend. No server. Just Haxe → IR → Bytecode → Canvas.
+ * Source → Tokens → Cartridge IR → ResolvedCartridge → Bytecode → VM → Framebuffer → Canvas
+ *
+ * No backend. No server. Just Haxe all the way to pixels.
  */
 package;
 
 import vm.VM;
-import vm.Framebuffer;
 import vm.HostAPI;
 import compiler.Tokenizer;
 import compiler.Parser;
 import compiler.Emitter;
+import layout.LayoutResolver;
 import host.Canvas2DHost;
 import ir.Ir;
 import ir.Token.Palettes;
@@ -20,6 +21,7 @@ import ir.Value;
 class Main {
   static var vm:VM;
   static var host:Canvas2DHost;
+  static var resolver:LayoutResolver;
   static var width = 256;
   static var height = 240;
   static var scale = 2;
@@ -39,23 +41,25 @@ class Main {
 
     var palette = Palettes.PICO_8;
 
-    // Create the host (render target)
+    // Create render target
     host = new Canvas2DHost(canvas, width, height, palette, scale);
 
-    // Create the VM
+    // Create VM
     vm = new VM(host);
 
-    // Expose to JS for UI wiring
+    // Create layout resolver
+    resolver = new LayoutResolver();
+
+    // Expose to JS
     untyped window.vmHost = host;
     untyped window.haxeCompile = compileSource;
 
-    // Auto-run the default cartridge
+    // Run default cartridge
     compileSource(DemoCartridge.source());
   }
 
   /**
-   * Compile a cartridge source string through the full pipeline.
-   * Exposed to JS as window.haxeCompile(source).
+   * Full pipeline: source → tokens → IR → resolved IR → bytecode → VM → canvas.
    */
   static function compileSource(source:String):Void {
     try {
@@ -63,41 +67,41 @@ class Main {
       var tokenizer = new Tokenizer(source);
       var tokens = tokenizer.tokenize();
 
-      // Phase 2: Parse → IR (Cartridge from Ir.hx)
+      // Phase 2: Parse → Cartridge IR
       var parser = new Parser(tokens);
       var cartridge = parser.parse();
 
-      // Phase 3: Emit → Bytecode
+      // Phase 3: Layout resolution → ResolvedCartridge
+      var resolved = resolver.resolve(cartridge);
+
+      // Phase 4: Emit → Bytecode
       var emitter = new Emitter();
-      var chunk = emitter.emitCartridge(cartridge);
+      var chunk = emitter.emitResolved(resolved);
 
-      // Phase 4: Load + Run
+      // Phase 5: Load + Execute
       vm.load(chunk);
-
-      // Set up host API globals
       vm.setGlobal("btn", VHostFn("btn", 1));
       vm.setGlobal("btnp", VHostFn("btnp", 1));
       vm.setGlobal("time", VHostFn("time", 0));
       vm.setGlobal("stat", VHostFn("stat", 1));
 
-      // Execute once to draw initial frame
       vm.execute();
       host.present();
 
       // Update inspector
       var stats = {
-        width: cartridge.screen.width,
-        height: cartridge.screen.height,
-        layers: cartridge.layers.length,
-        sprites: cartridge.sprites.length,
-        texts: cartridge.texts.length,
+        width: resolved.width,
+        height: resolved.height,
+        layers: resolved.layers.length,
+        sprites: resolved.sprites.length,
+        texts: resolved.texts.length,
         layouts: cartridge.layouts.length,
         bytecode: chunk.length,
         palette: "pico-8",
       };
       untyped window.updateInspector(stats);
 
-      trace('Compiled: ${stats.bytecode} bytes, ${stats.sprites} sprites, ${stats.texts} texts, ${stats.layouts} layouts');
+      trace('Pipeline: ${stats.sprites} sprites, ${stats.texts} texts, ${stats.bytecode} bytes');
     } catch (e:Dynamic) {
       trace('Compile error: $e');
       untyped console.error(e);
@@ -106,7 +110,7 @@ class Main {
 }
 
 // ═══════════════════════════════════════════
-// Demo Cartridge
+// Demo Cartridge — exercises the layout engine
 // ═══════════════════════════════════════════
 
 class DemoCartridge {

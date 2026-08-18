@@ -1,0 +1,36 @@
+{
+  "name": "haxe-fantasy-vm",
+  "version": "0.1.0",
+  "description": "A fantasy console built the compiler-first way — every pixel descends from typed IR.",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/s3nik/haxe-fantasy-vm.git"
+  },
+  "scripts": {
+    "release": "semantic-release",
+    "commit": "cz",
+    "lint:commit": "commitlint --from=HEAD~1",
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "@commitlint/config-conventional": "^19.5.0",
+    "@semantic-release/changelog": "^6.0.3",
+    "@semantic-release/commit-analyzer": "^13.0.0",
+    "@semantic-release/git": "^10.0.1",
+    "@semantic-release/github": "^11.0.0",
+    "@semantic-release/npm": "^12.0.1",
+    "@semantic-release/release-notes-generator": "^14.0.0",
+    "commitizen": "^4.3.1",
+    "commitlint": "^19.5.0",
+    "conventional-changelog-conventionalcommits": "^8.0.0",
+    "husky": "^9.1.7",
+    "semantic-release": "^24.1.2"
+  },
+  "config": {
+    "commitizen": {
+      "path": "./node_modules/cz-conventional-changelog"
+    }
+  }
+}

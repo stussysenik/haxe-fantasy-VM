@@ -1,0 +1,13 @@
+# Build file for the Cartridge Tree project
+# Boring. Proven. Timeless.
+
+-cp shared
+-cp cerebras-gen-cartridge/src
+-cp gen-ui-studio/src
+-cp cartridge-marketplace-launch/src
+-cp test
+
+-main TestAll
+
+# Target: interp for fast testing
+--interp
