@@ -107,8 +107,24 @@ class LayoutResolver {
     var consumedTexts = new Map<Int, Bool>();
     var consumedTilemaps = new Map<Int, Bool>();
 
+    // A layout that appears as a child of another layout is resolved as part
+    // of its parent's tree — skip it here to avoid double resolution.
+    var nestedLayouts = new Map<LayoutNode, Bool>();
+    function markNested(l:LayoutNode):Void {
+      for (c in l.children) {
+        switch c {
+          case LLayout(n):
+            nestedLayouts[n] = true;
+            markNested(n);
+          case _:
+        }
+      }
+    }
+    for (layout in cart.layouts) markNested(layout);
+
     // Resolve layouts — these produce positioned children
     for (layout in cart.layouts) {
+      if (nestedLayouts.exists(layout)) continue;
       var constraints:Constraints = {
         minWidth: 0, maxWidth: cart.screen.width,
         minHeight: 0, maxHeight: cart.screen.height,

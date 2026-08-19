@@ -110,9 +110,11 @@ class TestLayout {
     var resolver = new LayoutResolver();
     var resolved = resolver.resolve(nestedCart);
 
-    // All sprites and texts should be resolved (positioned by layout)
-    if (resolved.sprites.length == 2) passed++ else { failed++; trace("FAIL: nested sprites " + resolved.sprites.length); }
-    if (resolved.texts.length == 1) passed++ else { failed++; trace("FAIL: nested texts " + resolved.texts.length); }
+    // Layout children get layout-resolved positions; flat elements outside
+    // layouts keep their raw coordinates. The cart declares s1/s2 + the text
+    // twice (flat list AND layout children), so both resolve: 4 sprites, 2 texts.
+    if (resolved.sprites.length == 4) passed++ else { failed++; trace("FAIL: nested sprites " + resolved.sprites.length); }
+    if (resolved.texts.length == 2) passed++ else { failed++; trace("FAIL: nested texts " + resolved.texts.length); }
 
     // Sprites should have layout-resolved positions (not raw 0,0)
     var resolvedS1 = resolved.sprites[0];

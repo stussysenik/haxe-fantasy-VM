@@ -6,6 +6,7 @@ package;
 import compiler.Tokenizer;
 import compiler.Parser;
 import compiler.Emitter;
+import ir.Ir;
 import layout.LayoutResolver;
 
 class TestCompiler {
@@ -76,9 +77,11 @@ class TestCompiler {
     if (lc.sprites.length == 2) passed++ else { failed++; trace("FAIL: layout sprites = " + lc.sprites.length); }
     if (lc.texts.length == 2) passed++ else { failed++; trace("FAIL: layout texts = " + lc.texts.length); }
 
-    // Test: Nested layout children
-    var outerLayout = lc.layouts[0];
-    if (outerLayout.children.length == 3) passed++ else { failed++; trace("FAIL: outer layout children = " + outerLayout.children.length); }
+    // Test: Nested layout children — the outer row holds 2 sprites + 1 nested layout
+    var outerLayout:LayoutNode = null;
+    for (l in lc.layouts) if (l.dir == Row) outerLayout = l;
+    var outerChildCount = outerLayout == null ? -1 : outerLayout.children.length;
+    if (outerLayout != null && outerChildCount == 3) passed++ else { failed++; trace("FAIL: outer layout children = " + outerChildCount); }
 
     // Test: Layout resolution
     var resolver = new LayoutResolver();
