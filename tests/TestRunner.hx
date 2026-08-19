@@ -15,6 +15,8 @@ class TestRunner {
     runTest("TestLayout", function() TestLayout.main(), failures);
     runTest("TestVM", function() TestVM.main(), failures);
     runTest("TestConstraint", function() TestConstraint.main(), failures);
+    runTest("TestGeneratorRefusal", function() TestGeneratorRefusal.main(), failures);
+    runTest("TestLogContext", function() TestLogContext.main(), failures);
 
     trace("");
     trace("═══════════════════════════════════════");
