@@ -4,6 +4,7 @@
 package;
 
 import ir.Ir;
+import ir.ConstraintManifestFactory;
 import layout.LayoutEngine;
 import layout.LayoutResolver;
 
@@ -105,6 +106,7 @@ class TestLayout {
         },
       ],
       effects: [],
+      constraints: ConstraintManifestFactory.defaultManifest(),
     };
 
     var resolver = new LayoutResolver();

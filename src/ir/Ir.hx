@@ -71,6 +71,7 @@ typedef Cartridge = {
   texts:Array<TextNode>,
   layouts:Array<LayoutNode>,
   effects:Array<EffectNode>,
+  constraints:ConstraintManifest,
 }
 
 class CartridgeBuilder {
@@ -82,6 +83,7 @@ class CartridgeBuilder {
   public var texts:Array<TextNode>;
   public var layouts:Array<LayoutNode>;
   public var effects:Array<EffectNode>;
+  public var constraints:ConstraintManifest;
 
   public function new() {
     meta = {
@@ -104,6 +106,7 @@ class CartridgeBuilder {
     texts = [];
     layouts = [];
     effects = [];
+    constraints = ConstraintManifestFactory.defaultManifest();
   }
 
   public function build():Cartridge {
@@ -116,6 +119,7 @@ class CartridgeBuilder {
       texts: texts,
       layouts: layouts,
       effects: effects,
+      constraints: constraints,
     };
   }
 

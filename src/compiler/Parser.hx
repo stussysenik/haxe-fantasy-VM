@@ -11,6 +11,8 @@ package compiler;
 
 import ir.Ir;
 import ir.Token;
+import ir.ConstraintManifestFactory;
+import ir.ConstraintManifest.TypeScale;
 import compiler.Tokenizer;
 import compiler.Tokenizer.Token;
 import StringTools;
@@ -163,6 +165,9 @@ class Parser {
               cartridge.addLayout(l);
               consume(RParen, "Expected ')'");
 
+            case "constraints":
+              parseConstraints();
+
             case _:
               skipToRParen();
               consume(RParen, "Expected ')'");
@@ -172,6 +177,42 @@ class Parser {
           pos++;
       }
     }
+  }
+
+  // ═══════════════════════════════════════════
+  // Constraints — the register the creator sets
+  // ═══════════════════════════════════════════
+
+  function parseConstraints():Void {
+    var manifest = ConstraintManifestFactory.defaultManifest();
+    while (peek() != RParen && peek() != Eof) {
+      switch peek() {
+        case LParen:
+          pos++;
+          switch consumeSymbol() {
+            case "palette":
+              var palName = consumeSymbol();
+              manifest.palette = ir.Token.Palettes.resolve(palName);
+              manifest.paletteName = palName;
+              cartridge.screen.palette = manifest.palette;
+              cartridge.meta.palette = manifest.palette;
+            case "type":
+              manifest.typeScale = switch consumeSymbol() {
+                case "compact": Compact;
+                case "large": Large;
+                case _: Standard;
+              };
+            case "spacing":
+              manifest.spacingStep = ConstraintManifestFactory.resolveSpacingStep(consumeInt());
+            case _:
+              skipToRParen();
+          }
+          consume(RParen, "Expected ')' after constraint entry");
+        case _:
+          pos++;
+      }
+    }
+    cartridge.constraints = manifest;
   }
 
   // ═══════════════════════════════════════════

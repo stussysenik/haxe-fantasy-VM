@@ -14,6 +14,7 @@ class TestRunner {
     runTest("TestCompiler", function() TestCompiler.main(), failures);
     runTest("TestLayout", function() TestLayout.main(), failures);
     runTest("TestVM", function() TestVM.main(), failures);
+    runTest("TestConstraint", function() TestConstraint.main(), failures);
 
     trace("");
     trace("═══════════════════════════════════════");

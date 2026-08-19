@@ -18,6 +18,8 @@ import engine64.Emitter64;
 import engine64.Value64;
 import engine64.Value64Tools;
 import engine64.Memory64;
+import constraint.ConstraintValidator;
+import constraint.ConstraintRefusal;
 import compiler.Tokenizer;
 import compiler.Parser;
 import layout.LayoutResolver;
@@ -80,6 +82,7 @@ class Main64 {
     untyped window.haxeVM64 = vm;
     untyped window.haxeHost64 = host;
     untyped window.haxeCompile64 = compileSource;
+    untyped window.haxeValidate64 = validateSource;
     untyped window.haxeEcosystem = {
       storefront: storefront,
       creators: creatorSystem,
@@ -151,6 +154,21 @@ class Main64 {
 
     // Debug
     vm.setGlobal("trace", VHostFn("trace", 1));
+  }
+
+  /**
+   * Constraint gate: parse source, validate against the cartridge's own
+   * manifest, return every refusal. API only — compilation is not refused
+   * here; the generator consumes this loop.
+   */
+  static function validateSource(source:String):Array<ConstraintRefusal> {
+    try {
+      var cartridge = new Parser(new Tokenizer(source).tokenize()).parse();
+      return ConstraintValidator.validate(cartridge, cartridge.constraints);
+    } catch (e:Dynamic) {
+      trace('Validate error: $e');
+      return [{ rule: "parse", detail: Std.string(e) }];
+    }
   }
 
   /**
