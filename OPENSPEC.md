@@ -11,6 +11,7 @@
 | [cerebras-gen-cartridge](openspec/changes/cerebras-gen-cartridge/) | Draft | Cerebras AI generates cartridges from natural language |
 | [gen-ui-studio](openspec/changes/gen-ui-studio/) | Draft | Visual layout editor — the gen UI practice surface |
 | [cartridge-marketplace-launch](openspec/changes/cartridge-marketplace-launch/) | Draft | Marketplace where cartridges are sold |
+| [generation-refusal-loop](openspec/changes/generation-refusal-loop/) | Draft | Named-rule refusal feedback into the register — one regeneration attempt |
 
 ---
 

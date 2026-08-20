@@ -1,4 +1,4 @@
-# Haxe Fantasy VM ◈
+# 32-bi Haxe Fantasy VM ◈
 
 > A fantasy console built the **compiler-first** way — every pixel, layout,
 > and interaction descends from a typed IR. Not a jQuery toy. A machine for

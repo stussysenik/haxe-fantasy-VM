@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GenConsole — A Megaproject Controls Dashboard</title>
+  <meta name="description" content="How a 64-bit generative game console is built the way big projects should be: think slow (front-load every decision into a typed IR), do fast (pure execution), modular, with reference-class forecasting and a hard refusal budget." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" />
+  <style>
+    /* ═══════════════════════════════════════════════════════════════
+       Megaproject controls dashboard.
+       Palette: blueprint-navy control room + instrumentation signal
+       colors. Green = on track / under budget. Amber = at risk.
+       Red = over budget / refused. Blueprint-cyan = the plan line.
+       Anchored in the project's own token law (the content being
+       controlled), re-skinned in the language of project controls.
+       ═══════════════════════════════════════════════════════════════ */
+
+    :root {
+      --bg: #0B1119;
+      --surface: #111A25;
+      --surface-2: #16212E;
+      --surface-3: #1C2938;
+      --border: #243243;
+      --border-strong: #324358;
+      --text: #E8ECF0;
+      --text-dim: #8C9BB0;
+      --text-faint: #5E7188;
+      /* blueprint plan line */
+      --plan: #4DA3FF;
+      --plan-bright: #6FB8FF;
+      --plan-deep: #2D6FB0;
+      /* instrumentation signals */
+      --go: #2ECC71;        /* on track / generated / tests pass */
+      --go-dim: #1D6B3C;
+      --warn: #F0A500;      /* at risk / budget */
+      --warn-dim: #7A5400;
+      --stop: #FF4D4D;      /* over budget / refused */
+      --stop-dim: #8A2828;
+      --mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+      --display: 'Chakra Petch', system-ui, sans-serif;
+      --body: 'IBM Plex Sans', system-ui, sans-serif;
+      --radius: 8px;
+      --radius-lg: 12px;
+      --maxw: 1100px;
+      --gutter: clamp(16px, 4vw, 48px);
+      color-scheme: dark;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        --bg: #F2F4F7;
+        --surface: #FFFFFF;
+        --surface-2: #E7EBF0;
+        --surface-3: #DCE1E8;
+        --border: #C6CED9;
+        --border-strong: #A7B2C2;
+        --text: #11202F;
+        --text-dim: #4E6071;
+        --text-faint: #74889B;
+        --plan: #1B64C8;
+        --plan-bright: #2D7FE0;
+        --plan-deep: #154F9E;
+        --go: #1B8C4A;
+        --go-dim: #A6E2BF;
+        --warn: #B57800;
+        --warn-dim: #F0D9A0;
+        --stop: #C8342B;
+        --stop-dim: #F2C2BF;
+        color-scheme: light;
+      }
+    }
+
+    :root[data-theme="light"] {
+      --bg: #F2F4F7;
+      --surface: #FFFFFF;
+      --surface-2: #E7EBF0;
+      --surface-3: #DCE1E8;
+      --border: #C6CED9;
+      --border-strong: #A7B2C2;
+      --text: #11202F;
+      --text-dim: #4E6071;
+      --text-faint: #74889B;
+      --plan: #1B64C8;
+      --plan-bright: #2D7FE0;
+      --plan-deep: #154F9E;
+      --go: #1B8C4A;
+      --go-dim: #A6E2BF;
+      --warn: #B57800;
+      --warn-dim: #F0D9A0;
+      --stop: #C8342B;
+      --stop-dim: #F2C2BF;
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--body);
+      font-size: 16px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      /* faint blueprint grid */
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 40px 40px;
+      background-position: -1px -1px;
+      background-attachment: fixed;
+    }
+    html[data-theme="light"] body,
+    body { background-blend-mode: normal; }
+
+    ::selection { background: var(--plan); color: #fff; }
+
+    /* Toggle */
+    .theme-toggle {
+      position: fixed; top: 14px; right: 14px; z-index: 20;
+      display: inline-flex; gap: 4px; padding: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      box-shadow: 0 6px 24px rgba(0,0,0,.35);
+    }
+    .theme-toggle button {
+      appearance: none; border: 0; background: transparent;
+      color: var(--text-dim);
+      font-family: var(--mono); font-size: 11px; letter-spacing: .04em;
+      padding: 5px 11px; border-radius: 999px; cursor: pointer;
+      text-transform: uppercase;
+    }
+    .theme-toggle button[aria-pressed="true"] {
+      background: var(--plan); color: #fff;
+    }
+
+    .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 var(--gutter); }
+
+    /* Hero */
+    .hero {
+      padding: clamp(44px, 8vw, 96px) 0 clamp(36px, 5vw, 60px);
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+    .kicker-row { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .kicker {
+      font-family: var(--mono); font-size: 11px; font-weight: 600;
+      letter-spacing: .16em; text-transform: uppercase;
+      color: var(--plan); margin: 0;
+    }
+    .kicker .book {
+      color: var(--text-faint); font-weight: 400; letter-spacing: .06em;
+      text-transform: none; font-size: 11px;
+    }
+    .hero h1 {
+      font-family: var(--display); font-weight: 700;
+      font-size: clamp(38px, 7vw, 72px); line-height: 1;
+      letter-spacing: -.02em; margin: 0 0 10px; text-wrap: balance;
+    }
+    .hero h1 .em { color: var(--plan-bright); }
+    .hero .lede {
+      font-size: clamp(16px, 2.2vw, 20px); color: var(--text-dim);
+      max-width: 62ch; margin: 14px 0 0;
+    }
+    .thesis {
+      margin-top: 26px; display: inline-flex; align-items: center; gap: 12px;
+      padding: 12px 18px; border-radius: var(--radius-lg);
+      background: linear-gradient(120deg, color-mix(in srgb, var(--plan) 14%, var(--surface)), var(--surface));
+      border: 1px solid color-mix(in srgb, var(--plan) 40%, var(--border));
+    }
+    .thesis .marker {
+      font-family: var(--mono); font-size: 11px; font-weight: 700;
+      letter-spacing: .1em; text-transform: uppercase; color: var(--plan-bright);
+    }
+    .thesis p { margin: 0; font-family: var(--mono); font-size: 14px; color: var(--text); }
+    .thesis p strong { color: var(--go); font-weight: 600; }
+
+    /* Section */
+    section { padding: clamp(44px, 6vw, 72px) 0; border-bottom: 1px solid var(--border); }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--border);
+      display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    }
+    .panel-head h2 {
+      font-family: var(--display); font-weight: 700; font-size: 22px;
+      letter-spacing: -.01em; margin: 0;
+    }
+    .panel-head .tag {
+      font-family: var(--mono); font-size: 11px; font-weight: 600;
+      letter-spacing: .08em; text-transform: uppercase; color: var(--plan);
+    }
+    .panel-head .hint { font-size: 13.5px; color: var(--text-dim); margin: 0; flex: 1 1 240px; }
+    .panel-body { padding: 22px; }
+    .panel-body > p { margin: 0 0 18px; color: var(--text-dim); max-width: 60ch; }
+    .panel-body > p:last-child { margin-bottom: 0; }
+    .panel-body code {
+      font-family: var(--mono); font-size: 12.5px;
+      background: var(--surface-2); padding: 1px 6px; border-radius: 5px; color: var(--text);
+    }
+
+    /* Principle callouts (think slow / modular / forecast) */
+    .principles { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-bottom: 22px; }
+    .principle {
+      padding: 16px 18px; border-radius: var(--radius);
+      border: 1px solid var(--border); background: var(--surface-2);
+      border-top: 3px solid var(--plan);
+    }
+    .principle .p-num {
+      font-family: var(--mono); font-size: 11px; letter-spacing: .1em;
+      color: var(--text-faint); text-transform: uppercase;
+    }
+    .principle .p-title {
+      font-family: var(--display); font-weight: 700; font-size: 16px; margin: 4px 0 6px;
+    }
+    .principle .p-title em { color: var(--plan-bright); font-style: normal; }
+    .principle .p-body { font-size: 13.5px; color: var(--text-dim); margin: 0; }
+    .principle.modular { border-top-color: var(--go); }
+    .principle.modular .p-title em { color: var(--go); }
+    .principle.forecast { border-top-color: var(--warn); }
+    .principle.forecast .p-title em { color: var(--warn); }
+
+    /* Pipeline — Gantt-ish flow */
+    .flow { display: flex; flex-wrap: wrap; gap: 0; }
+    .fstage {
+      flex: 1 1 130px; min-width: 110px; padding: 16px 14px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius); text-align: center; position: relative;
+      opacity: 0; transform: translateY(12px); animation: rise .5s forwards;
+    }
+    .fstage:nth-child(1){animation-delay:.02s}.fstage:nth-child(3){animation-delay:.07s}
+    .fstage:nth-child(5){animation-delay:.12s}.fstage:nth-child(7){animation-delay:.17s}
+    .fstage:nth-child(9){animation-delay:.22s}.fstage:nth-child(11){animation-delay:.27s}
+    .fstage:nth-child(13){animation-delay:.32s}.fstage:nth-child(15){animation-delay:.37s}
+    .fstage:nth-child(17){animation-delay:.42s}.fstage:nth-child(19){animation-delay:.47s}
+    @media (prefers-reduced-motion: reduce){.fstage{opacity:1;transform:none;animation:none}}
+    @keyframes rise { to { opacity: 1; transform: none; } }
+    .fstage .step {
+      font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
+      color: var(--plan); text-transform: uppercase; margin-bottom: 6px;
+    }
+    .fstage .fname { font-family: var(--display); font-weight: 700; font-size: 14px; letter-spacing: -.01em; }
+    .fstage .fkind { font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); margin-top: 3px; }
+    .fstage.plan-stage { border-color: color-mix(in srgb, var(--plan) 50%, var(--border)); }
+    .fstage.plan-stage .step { color: var(--plan-bright); }
+    .fstage.run-stage { border-color: color-mix(in srgb, var(--go) 50%, var(--border)); }
+    .fstage.run-stage .step { color: var(--go); }
+    .farr {
+      flex: 0 0 auto; display: flex; align-items: center;
+      color: var(--border-strong); font-size: 13px; padding: 0 3px; align-self: center;
+    }
+    .plan-note {
+      margin-top: 16px; font-family: var(--mono); font-size: 12.5px;
+      color: var(--text-dim); display: flex; gap: 8px; align-items: baseline;
+    }
+    .plan-note .tag { color: var(--plan-bright); font-weight: 600; }
+
+    /* Refusal loop — decision tree */
+    .tree { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }
+    .tnode {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px;
+    }
+    .tnode .t-label {
+      font-family: var(--mono); font-size: 10px; letter-spacing: .08em;
+      text-transform: uppercase; color: var(--text-faint); margin-bottom: 6px;
+    }
+    .tnode .t-title { font-family: var(--display); font-weight: 700; font-size: 16px; margin: 0 0 4px; }
+    .tnode .t-body { font-size: 13px; color: var(--text-dim); margin: 0; }
+    .tnode .t-body code { font-family: var(--mono); font-size: 11.5px; background: var(--surface-3); padding: 1px 5px; border-radius: 4px; }
+    .tnode.input { grid-column: 1 / 5; border-color: color-mix(in srgb, var(--plan) 45%, var(--border)); }
+    .tnode.input .t-label { color: var(--plan-bright); }
+    .tnode.producer { grid-column: 5 / 9; }
+    .tnode.identity { grid-column: 9 / 13; border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+    .tnode.identity .t-label { color: var(--warn); }
+    .tnode.validate { grid-column: 5 / 9; }
+    .tnode.go { grid-column: 9 / 11; border-color: color-mix(in srgb, var(--go) 50%, var(--border)); }
+    .tnode.go .t-label { color: var(--go); }
+    .tnode.stop { grid-column: 11 / 13; border-color: color-mix(in srgb, var(--stop) 50%, var(--border)); }
+    .tnode.stop .t-label { color: var(--stop); }
+    .twire { grid-column: 1 / 13; display: flex; justify-content: center; color: var(--text-faint); font-family: var(--mono); font-size: 11px; padding: 1px 0; letter-spacing: .05em; }
+    .rulelist { margin: 8px 0 0; padding: 0; list-style: none; }
+    .rulelist li {
+      font-family: var(--mono); font-size: 12px; padding: 5px 0;
+      border-top: 1px dashed var(--border);
+      display: flex; gap: 9px; align-items: baseline;
+    }
+    .rulelist li:first-child { border-top: 0; }
+    .rulelist .rr {
+      font-weight: 600; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em;
+      padding: 2px 6px; border-radius: 4px; flex: 0 0 auto;
+    }
+    .rr.manifest { background: color-mix(in srgb, var(--plan) 20%, transparent); color: var(--plan-bright); }
+    .rr.type-scale { background: color-mix(in srgb, var(--stop) 18%, transparent); color: var(--stop); }
+    .rr.palette { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+    .rr.spacing { background: color-mix(in srgb, var(--go) 18%, transparent); color: var(--go); }
+    @media (max-width: 780px) {
+      .tnode, .tnode.input, .tnode.producer, .tnode.identity, .tnode.validate, .tnode.go, .tnode.stop { grid-column: 1 / -1; }
+      .twire { display: none; }
+    }
+
+    /* Token law / modularity tables */
+    .law-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    .law-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+    .law-card h3 {
+      font-family: var(--display); font-weight: 700; font-size: 15px;
+      letter-spacing: -.01em; margin: 0; padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: baseline;
+    }
+    .law-card h3 .count { font-family: var(--mono); font-size: 11px; font-weight: 500; color: var(--text-faint); }
+    table { width: 100%; border-collapse: collapse; }
+    td { font-family: var(--mono); font-size: 12.5px; padding: 8px 13px; border-top: 1px solid var(--border); color: var(--text); }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-dim); width: 56px; }
+    .swatches { padding: 14px; }
+    .sw-row { display: flex; gap: 0; border-radius: 7px; overflow: hidden; margin-bottom: 9px; }
+    .sw-row:last-child { margin-bottom: 0; }
+    .sw { flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 8.5px; color: rgba(255,255,255,.85); text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+    .sw-label { font-family: var(--mono); font-size: 10.5px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 5px; }
+
+    /* Status / track record */
+    .status { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; }
+    .stat {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 18px;
+    }
+    .stat .k { font-family: var(--mono); font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; }
+    .stat .v { font-family: var(--display); font-weight: 700; font-size: 36px; letter-spacing: -.03em; margin-top: 5px; line-height: 1; }
+    .stat .d { font-size: 13px; color: var(--text-dim); margin-top: 7px; }
+    .stat.go .v { color: var(--go); }
+    .stat.plan .v { color: var(--plan-bright); }
+    .stat.warn .v { color: var(--warn); }
+
+    .banner {
+      margin-top: 24px; padding: 20px 22px;
+      background: linear-gradient(180deg, var(--surface-2), var(--surface-3));
+      border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+      display: flex; gap: 16px; align-items: flex-start;
+    }
+    .banner .sig {
+      flex: 0 0 auto; width: 44px; height: 44px; border-radius: 10px;
+      display: grid; place-items: center; font-size: 22px;
+    }
+    .banner.go .sig { background: color-mix(in srgb, var(--go) 20%, transparent); }
+    .banner h3 { font-family: var(--display); font-weight: 700; font-size: 17px; margin: 0 0 6px; }
+    .banner p { margin: 0; color: var(--text); font-size: 15px; }
+    .banner em { color: var(--text-dim); font-style: normal; }
+
+    .iron-law {
+      margin-top: 24px; padding: 16px 18px; border-radius: var(--radius);
+      border: 1px dashed var(--border-strong); background: var(--surface-2);
+    }
+    .iron-law .il-kicker {
+      font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em;
+      text-transform: uppercase; color: var(--stop); font-weight: 600;
+    }
+    .iron-law p { margin: 6px 0 0; font-size: 14.5px; color: var(--text); }
+    .iron-law .ok { color: var(--go); font-weight: 600; }
+
+    footer { padding: 32px 0 54px; font-family: var(--mono); font-size: 11.5px; color: var(--text-faint); display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: space-between; }
+    footer a { color: var(--text-dim); text-decoration: none; border-bottom: 1px solid var(--border); }
+    footer a:hover { color: var(--plan-bright); border-color: var(--plan-bright); }
+    .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 16px; font-family: var(--mono); font-size: 11.5px; color: var(--text-dim); }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .legend .swatch { width: 11px; height: 11px; border-radius: 3px; display: inline-block; }
+  </style>
+</head>
+<body>
+  <div class="theme-toggle" role="group" aria-label="Theme">
+    <button data-set="system" aria-pressed="true">Auto</button>
+    <button data-set="light" aria-pressed="false">Light</button>
+    <button data-set="dark" aria-pressed="false">Dark</button>
+  </div>
+
+  <header class="hero wrap">
+    <div class="kicker-row">
+      <p class="kicker">Project Controls Dashboard</p>
+      <span class="kicker book">— built on the thesis of <em>How Big Things Get Done</em> (Flyvbjerg &amp; Gardner)</span>
+    </div>
+    <h1>How this <span class="em">big thing</span><br />gets done right.</h1>
+    <p class="lede">A 64-bit generative game console is, at scale, a megaproject. So it's built the way the research says big projects succeed: front-load every decision into a plan, then execute fast; build from repeatable modules; validate against actual outcomes of similar work; and cap the budget so a failure can't run open-ended.</p>
+    <div class="thesis">
+      <span class="marker">Thesis</span>
+      <p>Think <strong>slow</strong>, do <strong>fast</strong>. &nbsp; Plan in the IR. &nbsp; Execute as pure function.</p>
+    </div>
+  </header>
+
+  <main>
+    <!-- ═══════════════════════════════════════════════════════════
+         01 / THE PLAN — think slow, do fast
+         ═══════════════════════════════════════════════════════════ -->
+    <section>
+      <div class="wrap">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="tag">01 / The Plan</span>
+            <h2>Think slow, do fast</h2>
+            <p class="hint">Front-load every design decision into a typed intermediate representation. Execution is then a pure function of the plan — fast, deterministic, no surprises.</p>
+          </div>
+          <div class="panel-body">
+            <div class="principles">
+              <div class="principle">
+                <div class="p-num">Principle 01</div>
+                <div class="p-title">Think <em>slow</em></div>
+                <p class="p-body">The Empire State Building rose a floor every week because it was planned to the bolt. Here, the IR <em>is</em> that plan: every pixel, layout, and interaction is described before anything runs.</p>
+              </div>
+              <div class="principle modular">
+                <div class="p-num">Principle 02</div>
+                <div class="p-title">Do <em>fast</em></div>
+                <p class="p-body">Once the IR exists, layout, emission, and execution are pure transforms. No deliberation at render time — just the plan, carried out. Same input, same output. Always.</p>
+              </div>
+              <div class="principle forecast">
+                <div class="p-num">Principle 03</div>
+                <div class="p-title">No open-ended overruns</div>
+                <p class="p-body">The Iron Law says big projects run "over time, over budget, over and over." The fix: a hard budget cap (two attempts, no more) and a stop rule. Tail risk is bounded by design.</p>
+              </div>
+            </div>
+
+            <div class="flow" id="flow"></div>
+            <div class="plan-note"><span class="tag">Plan vs. execution:</span> stages 01–05 are the slow plan (build the IR); stages 06–10 are fast execution (compile, run, paint). The split is the whole point.</div>
+
+            <div class="legend">
+              <span><i class="swatch" style="background:var(--plan)"></i> plan (think slow)</span>
+              <span><i class="swatch" style="background:var(--go)"></i> execution (do fast)</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════
+         02 / MODULARITY — the closed token set
+         ═══════════════════════════════════════════════════════════ -->
+    <section>
+      <div class="wrap">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="tag">02 / Modularity</span>
+            <h2>Build from repeatable standard units</h2>
+            <p class="hint">Flyvbjerg finds modularity is the single biggest predictor of success. Lego, solar panels, the Empire State Building's repeating floors. Here the "modules" are the closed token set — no bespoke one-offs.</p>
+          </div>
+          <div class="panel-body">
+            <div class="law-grid">
+              <div class="law-card">
+                <h3>Palette presets <span class="count">4 sealed</span></h3>
+                <div class="swatches" id="palettes"></div>
+              </div>
+              <div class="law-card">
+                <h3>Type scale <span class="count">3 scales · 6 sizes</span></h3>
+                <table>
+                  <tbody>
+                    <tr><td>Display</td><td class="num">28</td><td class="num">large</td></tr>
+                    <tr><td>Title</td><td class="num">20</td><td class="num">large / standard</td></tr>
+                    <tr><td>Heading</td><td class="num">15</td><td class="num">all three</td></tr>
+                    <tr><td>Body</td><td class="num">13</td><td class="num">standard</td></tr>
+                    <tr><td>Label</td><td class="num">12</td><td class="num">compact</td></tr>
+                    <tr><td>Caption</td><td class="num">11</td><td class="num">compact</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="law-card">
+                <h3>Spacing grid <span class="count">9 tokens</span></h3>
+                <table>
+                  <tbody>
+                    <tr><td>S2</td><td class="num">2</td><td>S16</td><td class="num">16</td></tr>
+                    <tr><td>S4</td><td class="num">4</td><td>S24</td><td class="num">24</td></tr>
+                    <tr><td>S8</td><td class="num">8</td><td>S32</td><td class="num">32</td></tr>
+                    <tr><td>S12</td><td class="num">12</td><td>S48</td><td class="num">48</td></tr>
+                    <tr><td>S64</td><td class="num">64</td><td></td><td></td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="law-card">
+                <h3>Radii <span class="count">5 tokens</span></h3>
+                <table>
+                  <tbody>
+                    <tr><td>Control</td><td class="num">6</td></tr>
+                    <tr><td>Card</td><td class="num">8</td></tr>
+                    <tr><td>Panel</td><td class="num">12</td></tr>
+                    <tr><td>Dialog</td><td class="num">16</td></tr>
+                    <tr><td>Pill</td><td class="num">999</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════
+         03 / THE FORECAST — reference-class refusal loop
+         ═══════════════════════════════════════════════════════════ -->
+    <section>
+      <div class="wrap">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="tag">03 / The Forecast</span>
+            <h2>Reference-class forecasting with a hard stop</h2>
+            <p class="hint">Don't trust the model's optimism — validate its output against the actual register (the reference class). Each refusal names the broken rule and is fed back verbatim. One repair attempt. Then the budget is spent and the cartridge is refused outright.</p>
+          </div>
+          <div class="panel-body">
+            <div class="tree">
+              <div class="tnode input">
+                <div class="t-label">Input · the contract</div>
+                <div class="t-title">Request</div>
+                <p class="t-body">A <code>prompt</code> plus a <code>ConstraintManifest</code> — the register the creator set. This is the reference class the output will be judged against.</p>
+              </div>
+              <div class="tnode producer">
+                <div class="t-label">Effect · injected</div>
+                <div class="t-title">DSL producer</div>
+                <p class="t-body">The only effect in the module. Called <strong>once</strong> on a clean pass; the second call is spent <em>only</em> on failure. No open-ended retry overruns.</p>
+              </div>
+              <div class="tnode identity">
+                <div class="t-label">Gate A · identity</div>
+                <div class="t-title">Manifest-identity rule</div>
+                <p class="t-body">The model may not loosen the register. Omit the block → the request block is injected. Smuggle a looser one → refused by the <code>manifest</code> rule.</p>
+              </div>
+
+              <div class="twire">parse → validate against the reference class ↓</div>
+
+              <div class="tnode validate">
+                <div class="t-label">Gate B · named rules</div>
+                <div class="t-title">ConstraintValidator</div>
+                <p class="t-body">Validates against the <em>request</em> manifest, not the cartridge's own. Returns every refusal as <code>{ rule, detail }</code>:</p>
+                <ul class="rulelist">
+                  <li><span class="rr palette">palette</span><span>text color must be a member of the manifest palette</span></li>
+                  <li><span class="rr type-scale">type-scale</span><span>text size must be in the manifest type scale</span></li>
+                  <li><span class="rr spacing">spacing</span><span>layout gap/padding must be a sealed token and a multiple of the step</span></li>
+                  <li><span class="rr manifest">manifest</span><span>declared register differs from the request register</span></li>
+                </ul>
+              </div>
+              <div class="tnode go">
+                <div class="t-label">Outcome · 0 refusals</div>
+                <div class="t-title">Generated ✓</div>
+                <p class="t-body">On track. <code>repaired:true</code> if a regeneration healed it.</p>
+              </div>
+              <div class="tnode stop">
+                <div class="t-label">Outcome · budget spent</div>
+                <div class="t-title">Refused ✗</div>
+                <p class="t-body">Two attempts exhausted. Named refusals + <code>attempts: 2</code>. The fat tail is bounded.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════
+         04 / TRACK RECORD — is this 32-bit?
+         ═══════════════════════════════════════════════════════════ -->
+    <section>
+      <div class="wrap">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="tag">04 / Track Record</span>
+            <h2>Verified, not claimed</h2>
+            <p class="hint">Reference-class forecasting means judging by actual outcomes. Here is the project's empirical record — and the answer to the bit-width question.</p>
+          </div>
+          <div class="panel-body">
+            <div class="status">
+              <div class="stat plan">
+                <div class="k">Pipeline stages</div>
+                <div class="v">10</div>
+                <div class="d">source → tokenize → parse → IR → layout → emit → bytecode → VM → framebuffer → canvas</div>
+              </div>
+              <div class="stat go">
+                <div class="k">Tests (empirical record)</div>
+                <div class="v">88</div>
+                <div class="d">IR · compiler · layout · VM · constraints · refusal loop — all green</div>
+              </div>
+              <div class="stat warn">
+                <div class="k">Refusal rules</div>
+                <div class="v">4</div>
+                <div class="d">palette · type-scale · spacing · manifest-identity</div>
+              </div>
+              <div class="stat">
+                <div class="k">Regeneration budget</div>
+                <div class="v">1</div>
+                <div class="d">two total attempts; the second call is spent only on failure</div>
+              </div>
+            </div>
+
+            <div class="banner go">
+              <div class="sig">⛭</div>
+              <div>
+                <h3>Is this 32-bit?</h3>
+                <p><strong>No — it ships 64-bit.</strong> The repo began as a 32-bit reference VM (<code>vm.js</code>, via <code>build.hxml</code>). The shipping artifact is now <code>vm64.js</code> (via <code>build64.hxml</code>): <code>Emitter64</code>, <code>VM64</code>, a 64-bit value model, opcode set, and memory. The 32-bit build is kept as a reference, but the product — pipeline, constraint system, refusal loop — targets the 64-bit machine. <em>The constraint manifest and refusal loop are bit-width agnostic; they validate the IR before it reaches any emitter.</em></p>
+              </div>
+            </div>
+
+            <div class="iron-law">
+              <div class="il-kicker">The Iron Law of Megaprojects</div>
+              <p>Big projects run "over time, over budget, over and over" — usually because planning was thin and overruns were open-ended. This project inverts that: <span class="ok">plan is the IR (thick), execution is pure function (fast), and the refusal loop has a hard two-attempt cap so a failure can't run open-ended.</span> The 88 passing tests are the reference class that says it's working.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>GenConsole — a megaproject-controls dashboard</span>
+    <span>Think slow, do fast · modular · reference-class forecasting · hard budget cap</span>
+  </footer>
+
+  <script>
+    // ── Pipeline stages ─────────────────────────────────────────
+    const stages = [
+      { name: "Cartridge", kind: "DSL source", cls: "plan-stage" },
+      { name: "Tokenize", kind: "source → tokens", cls: "plan-stage" },
+      { name: "Parse", kind: "tokens → IR", cls: "plan-stage" },
+      { name: "Constraint", kind: "manifest + refusal", cls: "plan-stage" },
+      { name: "Layout", kind: "IR → box tree", cls: "plan-stage" },
+      { name: "Emit64", kind: "IR → bytecode", cls: "run-stage" },
+      { name: "Bytecode", kind: "64-bit chunk", cls: "run-stage" },
+      { name: "VM64", kind: "stack machine", cls: "run-stage" },
+      { name: "Framebuffer", kind: "pixel buffer", cls: "run-stage" },
+      { name: "Canvas", kind: "draw", cls: "run-stage" },
+    ];
+    const flow = document.getElementById("flow");
+    stages.forEach((s, i) => {
+      const d = document.createElement("div");
+      d.className = "fstage" + (s.cls ? " " + s.cls : "");
+      d.innerHTML = `<div class="step">${String(i).padStart(2, "0")}</div><div class="fname">${s.name}</div><div class="fkind">${s.kind}</div>`;
+      flow.appendChild(d);
+      if (i < stages.length - 1) {
+        const a = document.createElement("div");
+        a.className = "farr"; a.textContent = "→";
+        flow.appendChild(a);
+      }
+    });
+
+    // ── Palette swatches (from project Palettes) ────────────────
+    const palettes = [
+      { name: "PICO-8", colors: ["#000000","#1D2B53","#7E2553","#008751","#AB5236","#5F574F","#C2C3C7","#FFF1E8","#FF004D","#FFA300","#FFEC27","#00E436","#29ADFF","#83769C","#FF77A8","#FFCCAA"] },
+      { name: "Game Boy", colors: ["#0F380F","#306230","#8BAC0F","#9BBC0F"] },
+      { name: "NES", colors: ["#000000","#FCFCFC","#F83800","#F87858","#A80020","#E45C10","#F8B800","#F8D878","#007800","#00A844","#00B8F8","#3CBCFC","#0000FC","#6888FC","#D800CC","#F878F8"] },
+      { name: "Grayscale", colors: ["#000000","#333333","#555555","#777777","#999999","#BBBBBB","#EEEEEE","#FFFFFF"] },
+    ];
+    const palWrap = document.getElementById("palettes");
+    palettes.forEach(p => {
+      const lab = document.createElement("div");
+      lab.className = "sw-label"; lab.textContent = p.name;
+      palWrap.appendChild(lab);
+      const row = document.createElement("div");
+      row.className = "sw-row";
+      p.colors.forEach(c => {
+        const s = document.createElement("div");
+        s.className = "sw"; s.style.background = c; s.textContent = c;
+        row.appendChild(s);
+      });
+      palWrap.appendChild(row);
+    });
+
+    // ── Theme toggle ────────────────────────────────────────────
+    const root = document.documentElement;
+    const buttons = document.querySelectorAll(".theme-toggle button");
+    const saved = localStorage.getItem("genconsole-theme");
+    function apply(theme) {
+      if (theme === "system") root.removeAttribute("data-theme");
+      else root.setAttribute("data-theme", theme);
+      buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.set === theme)));
+      localStorage.setItem("genconsole-theme", theme);
+    }
+    if (saved) apply(saved);
+    buttons.forEach(b => b.addEventListener("click", () => apply(b.dataset.set)));
+  </script>
+</body>
+</html>

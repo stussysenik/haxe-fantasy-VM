@@ -62,12 +62,13 @@ Main.main = function() {
 Main.boot = function() {
 	var canvas = window.document.getElementById("vm-canvas");
 	if(canvas == null) {
-		console.log("src/Main.hx:36:","Error: #vm-canvas not found");
+		console.log("src/Main.hx:38:","Error: #vm-canvas not found");
 		return;
 	}
 	var palette = ir_Palettes.PICO_8;
 	Main.host = new host_Canvas2DHost(canvas,Main.width,Main.height,palette,Main.scale);
 	Main.vm = new vm_VM(Main.host);
+	Main.resolver = new layout_LayoutResolver();
 	window.vmHost = Main.host;
 	window.haxeCompile = Main.compileSource;
 	Main.compileSource(DemoCartridge.source());
@@ -78,8 +79,9 @@ Main.compileSource = function(source) {
 		var tokens = tokenizer.tokenize();
 		var parser = new compiler_Parser(tokens);
 		var cartridge = parser.parse();
+		var resolved = Main.resolver.resolve(cartridge);
 		var emitter = new compiler_Emitter();
-		var chunk = emitter.emitCartridge(cartridge);
+		var chunk = emitter.emitResolved(resolved);
 		Main.vm.load(chunk);
 		Main.vm.setGlobal("btn",ir_Value.VHostFn("btn",1));
 		Main.vm.setGlobal("btnp",ir_Value.VHostFn("btnp",1));
@@ -87,12 +89,12 @@ Main.compileSource = function(source) {
 		Main.vm.setGlobal("stat",ir_Value.VHostFn("stat",1));
 		Main.vm.execute();
 		Main.host.present();
-		var stats = { width : cartridge.screen.width, height : cartridge.screen.height, layers : cartridge.layers.length, sprites : cartridge.sprites.length, texts : cartridge.texts.length, layouts : cartridge.layouts.length, bytecode : chunk.get_length(), palette : "pico-8"};
+		var stats = { width : resolved.width, height : resolved.height, layers : resolved.layers.length, sprites : resolved.sprites.length, texts : resolved.texts.length, layouts : cartridge.layouts.length, bytecode : chunk.get_length(), palette : "pico-8"};
 		window.updateInspector(stats);
-		console.log("src/Main.hx:100:","Compiled: " + stats.bytecode + " bytes, " + stats.sprites + " sprites, " + stats.texts + " texts, " + stats.layouts + " layouts");
+		console.log("src/Main.hx:104:","Pipeline: " + stats.sprites + " sprites, " + stats.texts + " texts, " + stats.bytecode + " bytes");
 	} catch( _g ) {
 		var e = haxe_Exception.caught(_g).unwrap();
-		console.log("src/Main.hx:102:","Compile error: " + Std.string(e));
+		console.log("src/Main.hx:106:","Compile error: " + Std.string(e));
 		console.error(e);
 	}
 };
@@ -182,49 +184,32 @@ var compiler_Emitter = function() {
 };
 compiler_Emitter.__name__ = true;
 compiler_Emitter.prototype = {
-	emitCartridge: function(cart) {
+	emitResolved: function(resolved) {
 		this.chunk = new compiler_Chunk();
-		this.emitScreen(cart.screen);
-		var sortedLayers = cart.layers.slice();
-		sortedLayers.sort(function(a,b) {
-			return a.zIndex - b.zIndex;
-		});
+		this.chunk.emit(compiler_Opcode.Cls(0));
 		var _g = 0;
-		while(_g < sortedLayers.length) {
-			var layer = sortedLayers[_g];
-			++_g;
-			this.emitLayer(layer);
-		}
-		var _g = 0;
-		var _g1 = cart.tilemaps;
+		var _g1 = resolved.tilemaps;
 		while(_g < _g1.length) {
 			var tilemap = _g1[_g];
 			++_g;
 			this.emitTilemap(tilemap);
 		}
 		var _g = 0;
-		var _g1 = cart.sprites;
+		var _g1 = resolved.sprites;
 		while(_g < _g1.length) {
 			var sprite = _g1[_g];
 			++_g;
 			this.emitSprite(sprite);
 		}
 		var _g = 0;
-		var _g1 = cart.texts;
+		var _g1 = resolved.texts;
 		while(_g < _g1.length) {
 			var text = _g1[_g];
 			++_g;
 			this.emitText(text);
 		}
 		var _g = 0;
-		var _g1 = cart.layouts;
-		while(_g < _g1.length) {
-			var layout = _g1[_g];
-			++_g;
-			this.emitLayout(layout);
-		}
-		var _g = 0;
-		var _g1 = cart.effects;
+		var _g1 = resolved.effects;
 		while(_g < _g1.length) {
 			var effect = _g1[_g];
 			++_g;
@@ -233,168 +218,41 @@ compiler_Emitter.prototype = {
 		this.chunk.emit(compiler_Opcode.Return);
 		return this.chunk;
 	}
-	,emitScreen: function(screen) {
-		this.chunk.addConstant(ir_Value.VInt(screen.width));
-		this.chunk.addConstant(ir_Value.VInt(screen.height));
-		this.chunk.emit(compiler_Opcode.Cls(0));
-	}
-	,emitLayer: function(layer) {
-		this.chunk.addConstant(ir_Value.VString(layer.name));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VBool(layer.visible))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(layer.zIndex))));
-	}
-	,emitTilemap: function(tilemap) {
-		this.chunk.addConstant(ir_Value.VString(tilemap.name));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(tilemap.x))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(tilemap.y))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(tilemap.cols))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(tilemap.rows))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(tilemap.tileSize))));
-		var _g = 0;
-		var _g1 = tilemap.tiles;
-		while(_g < _g1.length) {
-			var tile = _g1[_g];
-			++_g;
-			this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(tile))));
-		}
-		this.chunk.emit(compiler_Opcode.HostCall("tilemap",5));
-	}
 	,emitSprite: function(sprite) {
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VString(sprite.name))));
+		var colorIdx = sprite.frame % 15 + 1;
 		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(sprite.x))));
 		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(sprite.y))));
 		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(sprite.width))));
 		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(sprite.height))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(sprite.frame))));
-		this.chunk.emit(compiler_Opcode.Spr(sprite.frame,sprite.x,sprite.y));
+		this.chunk.emit(compiler_Opcode.Rect(sprite.x,sprite.y,sprite.width,sprite.height,colorIdx));
+		this.chunk.emit(compiler_Opcode.Rectb(sprite.x,sprite.y,sprite.width,sprite.height,7));
 	}
 	,emitText: function(text) {
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VString(text.content))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(text.x))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(text.y))));
 		this.chunk.emit(compiler_Opcode.Print(text.content,text.x,text.y,text.color));
 	}
-	,emitLayout: function(layout) {
-		var dirVal;
-		switch(layout.dir._hx_index) {
-		case 0:
-			dirVal = 0;
-			break;
-		case 1:
-			dirVal = 1;
-			break;
-		case 2:
-			dirVal = 2;
-			break;
-		case 3:
-			dirVal = 3;
-			break;
-		}
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(dirVal))));
-		var widthVal;
-		var _g = layout.width;
-		switch(_g._hx_index) {
-		case 0:
-			var px = _g.px;
-			widthVal = px;
-			break;
-		case 1:
-			widthVal = -1;
-			break;
-		case 2:
-			widthVal = -2;
-			break;
-		case 3:
-			var f = _g.fraction;
-			widthVal = f;
-			break;
-		}
-		var heightVal;
-		var _g = layout.height;
-		switch(_g._hx_index) {
-		case 0:
-			var px = _g.px;
-			heightVal = px;
-			break;
-		case 1:
-			heightVal = -1;
-			break;
-		case 2:
-			heightVal = -2;
-			break;
-		case 3:
-			var f = _g.fraction;
-			heightVal = f;
-			break;
-		}
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(widthVal))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(heightVal))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(layout.padding))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(layout.gap))));
-		var alignVal;
-		switch(layout.align._hx_index) {
-		case 0:
-			alignVal = 0;
-			break;
-		case 1:
-			alignVal = 1;
-			break;
-		case 2:
-			alignVal = 2;
-			break;
-		case 3:
-			alignVal = 3;
-			break;
-		case 4:
-			alignVal = 4;
-			break;
-		}
-		var justifyVal;
-		switch(layout.justify._hx_index) {
-		case 0:
-			justifyVal = 0;
-			break;
-		case 1:
-			justifyVal = 1;
-			break;
-		case 2:
-			justifyVal = 2;
-			break;
-		case 3:
-			justifyVal = 3;
-			break;
-		case 4:
-			justifyVal = 4;
-			break;
-		}
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(alignVal))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(justifyVal))));
-		this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(layout.children.length))));
+	,emitTilemap: function(tilemap) {
 		var _g = 0;
-		var _g1 = layout.children;
-		while(_g < _g1.length) {
-			var child = _g1[_g];
-			++_g;
-			switch(child._hx_index) {
-			case 0:
-				var l = child.node;
-				this.emitLayout(l);
-				break;
-			case 1:
-				var s = child.node;
-				this.emitSprite(s);
-				break;
-			case 2:
-				var t = child.node;
-				this.emitText(t);
-				break;
-			case 3:
-				var t1 = child.node;
-				this.emitTilemap(t1);
-				break;
+		var _g1 = tilemap.rows;
+		while(_g < _g1) {
+			var row = _g++;
+			var _g2 = 0;
+			var _g3 = tilemap.cols;
+			while(_g2 < _g3) {
+				var col = _g2++;
+				var idx = row * tilemap.cols + col;
+				if(idx >= tilemap.tiles.length) {
+					break;
+				}
+				var tileId = tilemap.tiles[idx];
+				if(tileId == 0) {
+					continue;
+				}
+				var tx = tilemap.x + col * tilemap.tileSize;
+				var ty = tilemap.y + row * tilemap.tileSize;
+				var colorIdx = tileId % 15 + 1;
+				this.chunk.emit(compiler_Opcode.Rect(tx,ty,tilemap.tileSize,tilemap.tileSize,colorIdx));
 			}
 		}
-		this.chunk.emit(compiler_Opcode.HostCall("layout_resolve",8));
 	}
 	,emitEffect: function(effect) {
 		var _g = effect.effect;
@@ -439,6 +297,37 @@ compiler_Emitter.prototype = {
 			this.chunk.emit(compiler_Opcode.HostCall("particle",3));
 			break;
 		}
+	}
+	,emitCartridge: function(cart) {
+		this.chunk = new compiler_Chunk();
+		this.chunk.emit(compiler_Opcode.Cls(0));
+		var _g = 0;
+		var _g1 = cart.tilemaps;
+		while(_g < _g1.length) {
+			var tilemap = _g1[_g];
+			++_g;
+			var resolved = tilemap;
+			this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(tilemap.cols))));
+			this.chunk.emit(compiler_Opcode.Const(this.chunk.addConstant(ir_Value.VInt(tilemap.rows))));
+		}
+		var _g = 0;
+		var _g1 = cart.sprites;
+		while(_g < _g1.length) {
+			var sprite = _g1[_g];
+			++_g;
+			this.chunk.emit(compiler_Opcode.Spr(sprite.frame,sprite.x,sprite.y));
+			this.chunk.emit(compiler_Opcode.Rect(sprite.x,sprite.y,sprite.width,sprite.height,3));
+			this.chunk.emit(compiler_Opcode.Rectb(sprite.x,sprite.y,sprite.width,sprite.height,7));
+		}
+		var _g = 0;
+		var _g1 = cart.texts;
+		while(_g < _g1.length) {
+			var text = _g1[_g];
+			++_g;
+			this.chunk.emit(compiler_Opcode.Print(text.content,text.x,text.y,text.color));
+		}
+		this.chunk.emit(compiler_Opcode.Return);
+		return this.chunk;
 	}
 };
 var compiler_Opcode = $hxEnums["compiler.Opcode"] = { __ename__:true,__constructs__:null
@@ -568,6 +457,9 @@ compiler_Parser.prototype = {
 				this.consume(compiler_Token.LParen,"Expected '('");
 				var name = this.consumeSymbol();
 				switch(name) {
+				case "constraints":
+					this.parseConstraints();
+					break;
 				case "layer":
 					this.parseLayer();
 					break;
@@ -616,6 +508,44 @@ compiler_Parser.prototype = {
 				this.pos++;
 			}
 		}
+	}
+	,parseConstraints: function() {
+		var manifest = ir_ConstraintManifestFactory.defaultManifest();
+		while(this.peek() != compiler_Token.RParen && this.peek() != compiler_Token.Eof) if(this.peek()._hx_index == 0) {
+			this.pos++;
+			switch(this.consumeSymbol()) {
+			case "palette":
+				var palName = this.consumeSymbol();
+				manifest.palette = ir_Palettes.resolve(palName);
+				manifest.paletteName = palName;
+				this.cartridge.screen.palette = manifest.palette;
+				this.cartridge.meta.palette = manifest.palette;
+				break;
+			case "spacing":
+				manifest.spacingStep = ir_ConstraintManifestFactory.resolveSpacingStep(this.consumeInt());
+				break;
+			case "type":
+				var tmp;
+				switch(this.consumeSymbol()) {
+				case "compact":
+					tmp = ir_TypeScale.Compact;
+					break;
+				case "large":
+					tmp = ir_TypeScale.Large;
+					break;
+				default:
+					tmp = ir_TypeScale.Standard;
+				}
+				manifest.typeScale = tmp;
+				break;
+			default:
+				this.skipToRParen();
+			}
+			this.consume(compiler_Token.RParen,"Expected ')' after constraint entry");
+		} else {
+			this.pos++;
+		}
+		this.cartridge.constraints = manifest;
 	}
 	,parseLayer: function() {
 		var layerName = this.consumeSymbol();
@@ -1358,6 +1288,24 @@ haxe_ValueException.prototype = $extend(haxe_Exception.prototype,{
 		return this.value;
 	}
 });
+var haxe_ds_IntMap = function() {
+	this.h = { };
+};
+haxe_ds_IntMap.__name__ = true;
+var haxe_ds_ObjectMap = function() {
+	this.h = { __keys__ : { }};
+};
+haxe_ds_ObjectMap.__name__ = true;
+haxe_ds_ObjectMap.prototype = {
+	set: function(key,value) {
+		var id = key.__id__;
+		if(id == null) {
+			id = (key.__id__ = $global.$haxeUID++);
+		}
+		this.h[id] = value;
+		this.h.__keys__[id] = key;
+	}
+};
 var haxe_ds_StringMap = function() {
 	this.h = Object.create(null);
 };
@@ -1533,6 +1481,35 @@ host_Canvas2DHost.prototype = {
 		this.keys.h[key] = pressed;
 	}
 };
+var ir_TypeScale = $hxEnums["ir.TypeScale"] = { __ename__:true,__constructs__:null
+	,Compact: {_hx_name:"Compact",_hx_index:0,__enum__:"ir.TypeScale",toString:$estr}
+	,Standard: {_hx_name:"Standard",_hx_index:1,__enum__:"ir.TypeScale",toString:$estr}
+	,Large: {_hx_name:"Large",_hx_index:2,__enum__:"ir.TypeScale",toString:$estr}
+};
+ir_TypeScale.__constructs__ = [ir_TypeScale.Compact,ir_TypeScale.Standard,ir_TypeScale.Large];
+var ir_ConstraintManifestFactory = function() { };
+ir_ConstraintManifestFactory.__name__ = true;
+ir_ConstraintManifestFactory.defaultManifest = function() {
+	return { paletteName : "pico-8", palette : ir_Palettes.PICO_8, typeScale : ir_TypeScale.Standard, spacingStep : 8};
+};
+ir_ConstraintManifestFactory.legalSizes = function(scale) {
+	switch(scale._hx_index) {
+	case 0:
+		return [11,12];
+	case 1:
+		return [11,12,13,15,20,28];
+	case 2:
+		return [15,20,28];
+	}
+};
+ir_ConstraintManifestFactory.resolveSpacingStep = function(n) {
+	switch(n) {
+	case 2:case 4:case 8:case 12:case 16:case 24:case 32:case 48:case 64:
+		return n;
+	default:
+		return 8;
+	}
+};
 var ir_NodeKind = $hxEnums["ir.NodeKind"] = { __ename__:true,__constructs__:null
 	,Screen: {_hx_name:"Screen",_hx_index:0,__enum__:"ir.NodeKind",toString:$estr}
 	,Layer: {_hx_name:"Layer",_hx_index:1,__enum__:"ir.NodeKind",toString:$estr}
@@ -1574,11 +1551,12 @@ var ir_CartridgeBuilder = function() {
 	this.texts = [];
 	this.layouts = [];
 	this.effects = [];
+	this.constraints = ir_ConstraintManifestFactory.defaultManifest();
 };
 ir_CartridgeBuilder.__name__ = true;
 ir_CartridgeBuilder.prototype = {
 	build: function() {
-		return { meta : this.meta, screen : this.screen, layers : this.layers, sprites : this.sprites, tilemaps : this.tilemaps, texts : this.texts, layouts : this.layouts, effects : this.effects};
+		return { meta : this.meta, screen : this.screen, layers : this.layers, sprites : this.sprites, tilemaps : this.tilemaps, texts : this.texts, layouts : this.layouts, effects : this.effects, constraints : this.constraints};
 	}
 	,addSprite: function(s) {
 		this.sprites.push(s);
@@ -1948,6 +1926,476 @@ js_Boot.__string_rec = function(o,s) {
 		return o;
 	default:
 		return String(o);
+	}
+};
+var layout_LayoutEngine = function() {
+};
+layout_LayoutEngine.__name__ = true;
+layout_LayoutEngine.prototype = {
+	layout: function(node,constraints) {
+		switch(node.dir._hx_index) {
+		case 0:
+			return this.layoutRow(node,constraints);
+		case 1:
+			return this.layoutColumn(node,constraints);
+		case 2:
+			return this.layoutStack(node,constraints);
+		case 3:
+			return this.layoutGrid(node,constraints);
+		}
+	}
+	,intrinsicSize: function(child) {
+		switch(child._hx_index) {
+		case 0:
+			var node = child.node;
+			var w;
+			var _g = node.width;
+			if(_g._hx_index == 0) {
+				var px = _g.px;
+				w = px;
+			} else {
+				w = 64;
+			}
+			var h;
+			var _g = node.height;
+			if(_g._hx_index == 0) {
+				var px = _g.px;
+				h = px;
+			} else {
+				h = 32;
+			}
+			return { w : w, h : h};
+		case 1:
+			var sprite = child.node;
+			return { w : sprite.width, h : sprite.height};
+		case 2:
+			var text = child.node;
+			return { w : text.content.length * 6, h : 8};
+		case 3:
+			var tilemap = child.node;
+			return { w : tilemap.cols * tilemap.tileSize, h : tilemap.rows * tilemap.tileSize};
+		}
+	}
+	,layoutRow: function(node,c) {
+		var availableWidth = c.maxWidth - node.padding * 2;
+		var availableHeight = c.maxHeight - node.padding * 2;
+		var childBoxes = [];
+		var totalFr = 0;
+		var fixedWidth = 0;
+		var childCount = node.children.length;
+		var _g = 0;
+		var _g1 = node.children;
+		while(_g < _g1.length) {
+			var child = _g1[_g];
+			++_g;
+			switch(child._hx_index) {
+			case 0:
+				var n = child.node;
+				var _g2 = n.width;
+				switch(_g2._hx_index) {
+				case 0:
+					var px = _g2.px;
+					fixedWidth += px;
+					break;
+				case 1:case 2:
+					++totalFr;
+					break;
+				case 3:
+					var f = _g2.fraction;
+					totalFr += f;
+					break;
+				}
+				break;
+			case 1:
+				var s = child.node;
+				fixedWidth += s.width;
+				break;
+			case 2:
+				var t = child.node;
+				fixedWidth += t.content.length * 6;
+				break;
+			case 3:
+				var t1 = child.node;
+				fixedWidth += t1.cols * t1.tileSize;
+				break;
+			}
+		}
+		var remainingWidth = availableWidth - fixedWidth - node.gap * (childCount > 0 ? childCount - 1 : 0);
+		var frValue = totalFr > 0 ? Math.floor(remainingWidth / totalFr) | 0 : 0;
+		var x = node.padding;
+		var maxY = 0;
+		var _g = 0;
+		var _g1 = node.children;
+		while(_g < _g1.length) {
+			var child = _g1[_g];
+			++_g;
+			var childWidth;
+			switch(child._hx_index) {
+			case 0:
+				var n = child.node;
+				var _g2 = n.width;
+				switch(_g2._hx_index) {
+				case 0:
+					var px = _g2.px;
+					childWidth = px;
+					break;
+				case 1:case 2:
+					childWidth = frValue;
+					break;
+				case 3:
+					var f = _g2.fraction;
+					childWidth = frValue * f;
+					break;
+				}
+				break;
+			case 1:
+				var s = child.node;
+				childWidth = s.width;
+				break;
+			case 2:
+				var t = child.node;
+				childWidth = t.content.length * 6;
+				break;
+			case 3:
+				var t1 = child.node;
+				childWidth = t1.cols * t1.tileSize;
+				break;
+			}
+			var intrinsic = this.intrinsicSize(child);
+			var childConstraints = { minWidth : 0, maxWidth : childWidth, minHeight : 0, maxHeight : availableHeight};
+			var childBox = this.layoutChild(child,childConstraints);
+			childBox.x = x;
+			childBox.y = node.padding + this.verticalAlign(node.align,childBox.height,availableHeight);
+			childBoxes.push(childBox);
+			x += childWidth + node.gap;
+			maxY = Math.max(maxY,childBox.height) | 0;
+		}
+		var totalWidth;
+		var _g = node.width;
+		if(_g._hx_index == 0) {
+			var px = _g.px;
+			totalWidth = px;
+		} else {
+			totalWidth = c.maxWidth;
+		}
+		var totalHeight;
+		var _g = node.height;
+		if(_g._hx_index == 0) {
+			var px = _g.px;
+			totalHeight = px;
+		} else {
+			totalHeight = maxY + node.padding * 2;
+		}
+		return { x : 0, y : 0, width : totalWidth, height : totalHeight, child : ir_LayoutChild.LLayout(node), children : childBoxes};
+	}
+	,layoutColumn: function(node,c) {
+		var availableWidth = c.maxWidth - node.padding * 2;
+		var availableHeight = c.maxHeight - node.padding * 2;
+		var childBoxes = [];
+		var y = node.padding;
+		var maxX = 0;
+		var _g = 0;
+		var _g1 = node.children;
+		while(_g < _g1.length) {
+			var child = _g1[_g];
+			++_g;
+			var intrinsic = this.intrinsicSize(child);
+			var childHeight;
+			if(child._hx_index == 0) {
+				var n = child.node;
+				var _g2 = n.height;
+				if(_g2._hx_index == 0) {
+					var px = _g2.px;
+					childHeight = px;
+				} else {
+					childHeight = Math.floor(availableHeight / node.children.length) | 0;
+				}
+			} else {
+				childHeight = intrinsic.h;
+			}
+			var childConstraints = { minWidth : 0, maxWidth : availableWidth, minHeight : 0, maxHeight : childHeight};
+			var childBox = this.layoutChild(child,childConstraints);
+			childBox.x = node.padding + this.horizontalAlign(node.align,childBox.width,availableWidth);
+			childBox.y = y;
+			childBoxes.push(childBox);
+			y += childHeight + node.gap;
+			maxX = Math.max(maxX,childBox.width) | 0;
+		}
+		var totalWidth;
+		var _g = node.width;
+		if(_g._hx_index == 0) {
+			var px = _g.px;
+			totalWidth = px;
+		} else {
+			totalWidth = maxX + node.padding * 2;
+		}
+		var totalHeight;
+		var _g = node.height;
+		if(_g._hx_index == 0) {
+			var px = _g.px;
+			totalHeight = px;
+		} else {
+			totalHeight = y - node.gap + node.padding;
+		}
+		return { x : 0, y : 0, width : totalWidth, height : totalHeight, child : ir_LayoutChild.LLayout(node), children : childBoxes};
+	}
+	,layoutStack: function(node,c) {
+		var availableWidth = c.maxWidth - node.padding * 2;
+		var availableHeight = c.maxHeight - node.padding * 2;
+		var childBoxes = [];
+		var maxW = 0;
+		var maxH = 0;
+		var _g = 0;
+		var _g1 = node.children;
+		while(_g < _g1.length) {
+			var child = _g1[_g];
+			++_g;
+			var intrinsic = this.intrinsicSize(child);
+			var childConstraints = { minWidth : 0, maxWidth : availableWidth, minHeight : 0, maxHeight : availableHeight};
+			var childBox = this.layoutChild(child,childConstraints);
+			childBox.x = node.padding + this.horizontalAlign(node.align,childBox.width,availableWidth);
+			childBox.y = node.padding + this.verticalAlign(node.align,childBox.height,availableHeight);
+			childBoxes.push(childBox);
+			maxW = Math.max(maxW,childBox.width) | 0;
+			maxH = Math.max(maxH,childBox.height) | 0;
+		}
+		var totalWidth;
+		var _g = node.width;
+		if(_g._hx_index == 0) {
+			var px = _g.px;
+			totalWidth = px;
+		} else {
+			totalWidth = maxW + node.padding * 2;
+		}
+		var totalHeight;
+		var _g = node.height;
+		if(_g._hx_index == 0) {
+			var px = _g.px;
+			totalHeight = px;
+		} else {
+			totalHeight = maxH + node.padding * 2;
+		}
+		return { x : 0, y : 0, width : totalWidth, height : totalHeight, child : ir_LayoutChild.LLayout(node), children : childBoxes};
+	}
+	,layoutGrid: function(node,c) {
+		var availableWidth = c.maxWidth - node.padding * 2;
+		var availableHeight = c.maxHeight - node.padding * 2;
+		var cols = Math.ceil(Math.sqrt(node.children.length)) | 0;
+		if(cols < 1) {
+			cols = 1;
+		}
+		var rows = Math.ceil(node.children.length / cols) | 0;
+		var cellW = Math.floor(availableWidth / cols) | 0;
+		var cellH = Math.floor(availableHeight / rows) | 0;
+		var childBoxes = [];
+		var _g = 0;
+		var _g1 = node.children.length;
+		while(_g < _g1) {
+			var i = _g++;
+			var col = i % cols;
+			var row = Math.floor(i / cols) | 0;
+			var child = node.children[i];
+			var childConstraints = { minWidth : 0, maxWidth : cellW, minHeight : 0, maxHeight : cellH};
+			var childBox = this.layoutChild(child,childConstraints);
+			childBox.x = node.padding + col * cellW + this.horizontalAlign(node.align,childBox.width,cellW);
+			childBox.y = node.padding + row * cellH + this.verticalAlign(node.align,childBox.height,cellH);
+			childBoxes.push(childBox);
+		}
+		var totalWidth;
+		var _g = node.width;
+		if(_g._hx_index == 0) {
+			var px = _g.px;
+			totalWidth = px;
+		} else {
+			totalWidth = c.maxWidth;
+		}
+		var totalHeight;
+		var _g = node.height;
+		if(_g._hx_index == 0) {
+			var px = _g.px;
+			totalHeight = px;
+		} else {
+			totalHeight = c.maxHeight;
+		}
+		return { x : 0, y : 0, width : totalWidth, height : totalHeight, child : ir_LayoutChild.LLayout(node), children : childBoxes};
+	}
+	,layoutChild: function(child,c) {
+		switch(child._hx_index) {
+		case 0:
+			var node = child.node;
+			return this.layout(node,c);
+		case 1:
+			var sprite = child.node;
+			return { x : 0, y : 0, width : sprite.width, height : sprite.height, child : child, children : []};
+		case 2:
+			var text = child.node;
+			return { x : 0, y : 0, width : text.content.length * 6, height : 8, child : child, children : []};
+		case 3:
+			var tilemap = child.node;
+			return { x : 0, y : 0, width : tilemap.cols * tilemap.tileSize, height : tilemap.rows * tilemap.tileSize, child : child, children : []};
+		}
+	}
+	,horizontalAlign: function(align,childWidth,available) {
+		switch(align._hx_index) {
+		case 0:
+			return 0;
+		case 1:
+			return Math.floor((available - childWidth) / 2) | 0;
+		case 2:
+			return available - childWidth;
+		case 3:
+			return 0;
+		case 4:
+			return 0;
+		}
+	}
+	,verticalAlign: function(align,childHeight,available) {
+		switch(align._hx_index) {
+		case 0:
+			return 0;
+		case 1:
+			return Math.floor((available - childHeight) / 2) | 0;
+		case 2:
+			return available - childHeight;
+		case 3:
+			return 0;
+		case 4:
+			return 0;
+		}
+	}
+	,resolveSize: function(size,available) {
+		switch(size._hx_index) {
+		case 0:
+			var px = size.px;
+			return px;
+		case 1:
+			return available;
+		case 2:
+			return 0;
+		case 3:
+			var f = size.fraction;
+			return Math.floor(available * f / 100) | 0;
+		}
+	}
+};
+var layout_LayoutResolver = function() {
+	this.engine = new layout_LayoutEngine();
+};
+layout_LayoutResolver.__name__ = true;
+layout_LayoutResolver.prototype = {
+	resolve: function(cart) {
+		var resolved = { width : cart.screen.width, height : cart.screen.height, palette : cart.screen.palette, layers : [], sprites : [], texts : [], tilemaps : [], effects : cart.effects.slice()};
+		var _g = 0;
+		var _g1 = cart.layers;
+		while(_g < _g1.length) {
+			var layer = _g1[_g];
+			++_g;
+			resolved.layers.push({ name : layer.name, visible : layer.visible, zIndex : layer.zIndex});
+		}
+		var consumedSprites = new haxe_ds_IntMap();
+		var consumedTexts = new haxe_ds_IntMap();
+		var consumedTilemaps = new haxe_ds_IntMap();
+		var nestedLayouts = new haxe_ds_ObjectMap();
+		var markNested = null;
+		markNested = function(l) {
+			var _g = 0;
+			var _g1 = l.children;
+			while(_g < _g1.length) {
+				var c = _g1[_g];
+				++_g;
+				if(c._hx_index == 0) {
+					var n = c.node;
+					nestedLayouts.set(n,true);
+					markNested(n);
+				}
+			}
+		};
+		var _g = 0;
+		var _g1 = cart.layouts;
+		while(_g < _g1.length) {
+			var layout = _g1[_g];
+			++_g;
+			markNested(layout);
+		}
+		var _g = 0;
+		var _g1 = cart.layouts;
+		while(_g < _g1.length) {
+			var layout = _g1[_g];
+			++_g;
+			if(nestedLayouts.h.__keys__[layout.__id__] != null) {
+				continue;
+			}
+			var constraints = { minWidth : 0, maxWidth : cart.screen.width, minHeight : 0, maxHeight : cart.screen.height};
+			var box = this.engine.layout(layout,constraints);
+			this.resolveLayoutTree(layout,box,0,0,resolved,cart,consumedSprites,consumedTexts,consumedTilemaps);
+		}
+		var _g = 0;
+		var _g1 = cart.sprites.length;
+		while(_g < _g1) {
+			var i = _g++;
+			if(!consumedSprites.h.hasOwnProperty(i)) {
+				var s = cart.sprites[i];
+				resolved.sprites.push({ name : s.name, x : s.x, y : s.y, width : s.width, height : s.height, sheet : s.sheet, frame : s.frame, flipX : s.flipX, flipY : s.flipY, layer : "default"});
+			}
+		}
+		var _g = 0;
+		var _g1 = cart.texts.length;
+		while(_g < _g1) {
+			var i = _g++;
+			if(!consumedTexts.h.hasOwnProperty(i)) {
+				var t = cart.texts[i];
+				resolved.texts.push({ content : t.content, x : t.x, y : t.y, size : t.size, color : t.color, layer : "default"});
+			}
+		}
+		var _g = 0;
+		var _g1 = cart.tilemaps.length;
+		while(_g < _g1) {
+			var i = _g++;
+			if(!consumedTilemaps.h.hasOwnProperty(i)) {
+				var t = cart.tilemaps[i];
+				resolved.tilemaps.push({ name : t.name, x : t.x, y : t.y, cols : t.cols, rows : t.rows, tileSize : t.tileSize, tiles : t.tiles, layer : "default"});
+			}
+		}
+		return resolved;
+	}
+	,resolveLayoutTree: function(node,box,offsetX,offsetY,resolved,cart,consumedSprites,consumedTexts,consumedTilemaps) {
+		var _g = 0;
+		var _g1 = node.children.length;
+		while(_g < _g1) {
+			var i = _g++;
+			var child = node.children[i];
+			var childBox = box.children[i];
+			switch(child._hx_index) {
+			case 0:
+				var nestedLayout = child.node;
+				this.resolveLayoutTree(nestedLayout,childBox,offsetX + childBox.x,offsetY + childBox.y,resolved,cart,consumedSprites,consumedTexts,consumedTilemaps);
+				break;
+			case 1:
+				var sprite = child.node;
+				resolved.sprites.push({ name : sprite.name, x : offsetX + childBox.x, y : offsetY + childBox.y, width : childBox.width, height : childBox.height, sheet : sprite.sheet, frame : sprite.frame, flipX : sprite.flipX, flipY : sprite.flipY, layer : "default"});
+				var spriteIdx = cart.sprites.indexOf(sprite);
+				if(spriteIdx >= 0) {
+					consumedSprites.h[spriteIdx] = true;
+				}
+				break;
+			case 2:
+				var text = child.node;
+				resolved.texts.push({ content : text.content, x : offsetX + childBox.x, y : offsetY + childBox.y, size : text.size, color : text.color, layer : "default"});
+				var textIdx = cart.texts.indexOf(text);
+				if(textIdx >= 0) {
+					consumedTexts.h[textIdx] = true;
+				}
+				break;
+			case 3:
+				var tilemap = child.node;
+				resolved.tilemaps.push({ name : tilemap.name, x : offsetX + childBox.x, y : offsetY + childBox.y, cols : tilemap.cols, rows : tilemap.rows, tileSize : tilemap.tileSize, tiles : tilemap.tiles, layer : "default"});
+				var tmIdx = cart.tilemaps.indexOf(tilemap);
+				if(tmIdx >= 0) {
+					consumedTilemaps.h[tmIdx] = true;
+				}
+				break;
+			}
+		}
 	}
 };
 var vm_Framebuffer = function(width,height,palette) {
@@ -2411,6 +2859,7 @@ vm_VM.prototype = {
 	}
 };
 function $getIterator(o) { if( o instanceof Array ) return new haxe_iterators_ArrayIterator(o); else return o.iterator(); }
+$global.$haxeUID |= 0;
 if(typeof(performance) != "undefined" ? typeof(performance.now) == "function" : false) {
 	HxOverrides.now = performance.now.bind(performance);
 }
@@ -2453,6 +2902,6 @@ ir_Palettes.NES = [0,16579836,16267264,16283736,11010080,14965776,16300032,16308
 ir_Palettes.GAME_BOY = [997391,3170864,9153551,10206223,997391,3170864,9153551,10206223,997391,3170864,9153551,10206223,997391,3170864,9153551,10206223];
 ir_Palettes.GRAYSCALE = [0,1118481,2236962,3355443,4473924,5592405,6710886,7829367,8947848,10066329,11184810,12303291,13421772,14540253,15658734,16777215];
 Main.main();
-})({});
+})(typeof window != "undefined" ? window : typeof global != "undefined" ? global : typeof self != "undefined" ? self : this);
 
 //# sourceMappingURL=vm.js.map

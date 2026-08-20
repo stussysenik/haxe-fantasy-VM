@@ -36,3 +36,4 @@ data/cartridges/*
 # Temp
 *.tmp
 *.log
+.vercel
